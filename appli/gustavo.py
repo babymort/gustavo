@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Gustav0, le boîtier : écoute, comprend, répond, et sert l'écran et la page de réglages."""
+import collections
 import copy
 import datetime
 import hashlib
@@ -8,8 +9,10 @@ import http.cookies
 import json
 import os
 import queue
+import platform
 import re
 import secrets
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -25,6 +28,12 @@ MAJ = os.environ.get("GUSTAVO_MAJ", "/var/lib/gustavo-maj")
 AVATARS = ("visitor", "keeper", "sprout", "sentinel", "lantern", "flame", "warden", "simple")
 CADRANS = ("geant", "fin", "aiguilles", "regie", "pixel", "minimaliste")
 COULEURS = ("origine", "ambre", "bleu", "vert", "rose")
+TEINTES = ("ambre", "bleu", "vert", "rose", "blanc")
+BLOCS = ("date", "meteo", "agenda", "minuteur", "reveil")   # ce qui accompagne l'heure
+PAGES = ("minuteurs", "meteo", "agenda", "maison", "musique")
+# Réglages montrés sur la page web et mis dans la sauvegarde : jamais le mot de passe ni la liaison de la maison.
+REGLABLES = ("micro", "enceinte", "volume", "vitesse", "nuit_debut", "nuit_fin", "avatar", "couleur", "expressivite", "cadran", "cadran_nuit",
+             "teinte", "blocs", "pages", "retour", "maj_auto", "maj_canal", "maison_choix", "reveils", "reveil_lumiere")
 
 
 def lire(*chemin):
@@ -42,7 +51,8 @@ ID = os.path.basename(os.path.dirname(ICI))[:7]             # début du commit, 
 class Config(dict):
     DEFAUT = dict(micro="", enceinte="", volume=70, vitesse=100, avatar="visitor", cadran="geant", couleur="origine", expressivite=100,
                   maj_auto=True, maj_canal="main", nuit_debut="22:30", nuit_fin="07:00", ha_rafraichir="", ha_client="",
-                  mdp_sel="", mdp="", maison_choix=[], reveils=[], reveil_lumiere="", retour=60)
+                  mdp_sel="", mdp="", maison_choix=[], reveils=[], reveil_lumiere="", retour=60,
+                  cadran_nuit="", teinte="ambre", blocs=["date", "minuteur", "reveil"], pages=list(PAGES))
 
     def __init__(self, fichier):
         super().__init__(copy.deepcopy(self.DEFAUT))
@@ -62,6 +72,40 @@ class Config(dict):
             os.replace(tmp, self.f)                         # une coupure de courant ne laisse jamais un fichier à moitié écrit
 
 
+def valider(d):
+    """Réglages reçus → réglages sûrs. ValueError si l'un d'eux est impossible."""
+    if not isinstance(d, dict):
+        raise ValueError("réglages illisibles")
+    plus = {k: str(d[k])[:80] for k in ("micro", "enceinte") if k in d}
+    for k, bas, haut in (("volume", 0, 100), ("retour", 0, 600), ("vitesse", 70, 140), ("expressivite", 0, 100)):
+        if k in d:
+            plus[k] = max(bas, min(haut, int(d[k])))
+    for k, L in (("avatar", AVATARS), ("cadran", CADRANS), ("cadran_nuit", ("",) + CADRANS), ("couleur", COULEURS), ("teinte", TEINTES),
+                 ("maj_canal", ("main", "beta")), ("maj_auto", (True, False))):
+        if k in d:
+            plus[k] = L[L.index(d[k])]
+    for k, L in (("blocs", BLOCS), ("pages", PAGES)):
+        if k in d:
+            plus[k] = [x for x in L if x in list(d[k])]
+    for k in ("nuit_debut", "nuit_fin"):
+        if k in d:
+            plus[k] = datetime.time.fromisoformat(d[k]).strftime("%H:%M")
+    if "maison_choix" in d:
+        plus["maison_choix"] = [str(x)[:120] for x in list(d["maison_choix"])[:24]]
+    if "reveil_lumiere" in d:
+        if d["reveil_lumiere"] and not re.fullmatch(r"light\.\w+", str(d["reveil_lumiere"])):
+            raise ValueError("lumière inconnue")
+        plus["reveil_lumiere"] = str(d["reveil_lumiere"])
+    if "reveils" in d:
+        try:
+            plus["reveils"] = [dict(id=re.sub(r"\W", "", str(x.get("id") or ""))[:16] or secrets.token_hex(4), actif=bool(x["actif"]),
+                                    heure=datetime.time.fromisoformat(x["heure"]).strftime("%H:%M"),
+                                    jours=sorted({int(j) for j in x["jours"] if 0 <= int(j) <= 6})) for x in d["reveils"][:20]]
+        except (KeyError, AttributeError):
+            raise ValueError("réveil refusé")
+    return plus
+
+
 def demander_au_pc(texte):
     """PRISE POUR GUSTAVE (OS XIII) : ici, plus tard, la question part vers le meilleur PC du réseau.
     Renvoie la réponse à dire, ou None si aucun PC n'est disponible."""
@@ -75,8 +119,9 @@ class Gustavo:
         self.minuteurs = []                                 # [dict(id, fin, duree, nom)], le plus proche d'abord
         self.sonnerie = None                                # réveil en train de sonner
         self.n = 0
+        self.journal = collections.deque(maxlen=30)         # dernières demandes, en mémoire seulement
         self.vue = dict(etat="veille", texte="", muet=False, micro=True, maison=maison.reliee, minuteurs=[],
-                        humeur="warm", version=ID, pret=False)
+                        humeur="warm", version=ID, pret=False, infos={}, reveil=None)
         self.pret = False
         self.regler()
         self.programmer(debut=True)
@@ -86,6 +131,7 @@ class Gustavo:
     def regler(self):
         """Reporte sur l'écran les réglages qui le concernent."""
         self.montrer(nuit=[self.c["nuit_debut"], self.c["nuit_fin"]], cadran=self.c["cadran"],
+                     cadran_nuit=self.c["cadran_nuit"], teinte=self.c["teinte"], blocs=self.c["blocs"], pages=self.c["pages"],
                      retour=self.c["retour"], avatar={k: self.c[k] for k in ("avatar", "couleur", "expressivite")})
 
     # --- écran -------------------------------------------------------------
@@ -130,15 +176,22 @@ class Gustavo:
     # --- compréhension -----------------------------------------------------
     def repondre(self, *textes, maintenant=None):
         """Textes entendus, du plus sûr au moins sûr → phrase à dire ('' pour se taire)."""
-        r, premier = "", None
+        premier = entendu = None
         self.compris = True
         for x in textes:
-            compris, r = self.comprendre(x() if callable(x) else x, maintenant)
+            t = x() if callable(x) else x
+            compris, r = self.comprendre(t, maintenant)
             if compris:
+                self.noter(t, r, True)
                 return r
-            premier = premier or r
+            premier, entendu = premier or r, entendu or t
         self.compris = False
+        if premier:
+            self.noter(entendu, premier, False)
         return premier or ""
+
+    def noter(self, texte, reponse, compris):
+        self.journal.appendleft(dict(quand=int(time.time()), texte=commandes.nettoyer(texte) or texte, reponse=reponse, compris=compris))
 
     def comprendre(self, texte, maintenant=None):
         """→ (compris, phrase à dire). Dans l'ordre : Gustav0 seul, la maison, un PC."""
@@ -306,6 +359,31 @@ class Gustavo:
             except (Injoignable, ValueError):
                 pass
 
+    def infos(self):
+        """Météo et prochain rendez-vous affichés sous l'heure, si on l'a demandé."""
+        while True:
+            self.montrer(infos=self.lire_infos())
+            time.sleep(120)
+
+    def lire_infos(self):
+        r = {}
+        if not self.maison.reliee:
+            return r
+        try:
+            if "meteo" in self.c["blocs"]:
+                m = self.maison.meteo()
+                if m.get("degres") is not None:
+                    r["meteo"] = "%d°, %s" % (m["degres"], m["dit"].lower())
+            if "agenda" in self.c["blocs"]:
+                for j in self.maison.agenda()["jours"][:1]:
+                    n = (datetime.date.fromisoformat(j["date"]) - datetime.date.today()).days
+                    e = j["evenements"][0]
+                    if n < 2:
+                        r["agenda"] = "%s%s" % (e["nom"][:40], ("" if e["heure"] == "Journée" else " à " + e["heure"]) + (" demain" if n else ""))
+        except (Injoignable, ValueError, KeyError, TypeError):
+            pass
+        return r
+
     def toucher(self):
         """Écran touché : interrompt Gustav0 s'il parle, sinon lui donne la parole."""
         if self.sonnerie:
@@ -431,20 +509,46 @@ def appareil():
     m = dict(re.findall(r"^(\w+):\s+(\d+)", lire("/proc/meminfo"), re.M))
     d = os.statvfs("/")
     temp = lire("/sys/class/thermal/thermal_zone0/temp")
+    try:                                                    # Raspberry Pi : 1 = tension trop basse, 0x10000 = c'est déjà arrivé depuis l'allumage
+        faible = bool(int(lire("/sys/devices/platform/soc/soc:firmware/get_throttled") or "0", 16) & 0x10001)
+    except ValueError:
+        faible = False
     try:
         maj = json.loads(lire(MAJ, "etat.json") or "{}")
     except ValueError:
         maj = {}
-    return dict(version=VERSION, id=ID, temperature=int(temp) // 1000 if temp.isdigit() else None,
+    return dict(version=VERSION, id=ID, alim_faible=faible, temperature=int(temp) // 1000 if temp.isdigit() else None,
                 memoire=round(100 - 100 * int(m.get("MemAvailable", 0)) / int(m.get("MemTotal", 0) or 1)),
                 disque=round(100 - 100 * d.f_bavail / d.f_blocks), allume=int(float((lire("/proc/uptime") or "0").split()[0])),
                 maj={k: maj.get(k) for k in ("etat", "message", "date")})
 
 
+def diagnostic(g):
+    """Rapport à envoyer en cas de souci. Ni mot de passe, ni jeton, ni paroles entendues."""
+    def sortie(*c):
+        try:
+            return subprocess.run(c, capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as e:
+            return "indisponible (%s)" % type(e).__name__
+    a = appareil()
+    L = [("Date", time.strftime("%Y-%m-%d %H:%M:%S %Z")), ("Version", "%s (%s)" % (VERSION, ID)),
+         ("Modèle", lire("/proc/device-tree/model").strip("\0") or platform.machine()),
+         ("Système", (re.search(r'PRETTY_NAME="(.*)"', lire("/etc/os-release")) or [0, "?"])[1] + ", noyau " + platform.release()),
+         ("Température", a["temperature"]), ("Alimentation", "trop faible" if a["alim_faible"] else "correcte"),
+         ("Mémoire", "%s %%" % a["memoire"]), ("Carte SD", "%s %%" % a["disque"]), ("Charge", lire("/proc/loadavg")), ("Allumé depuis", "%s s" % a["allume"]),
+         ("Mise à jour", json.dumps(a["maj"], ensure_ascii=False)), ("Voix prêtes", g.pret), ("Micro", "vu" if g.vue["micro"] else "absent"),
+         ("Maison", ("reliée" if g.maison.reliee else "pas reliée") + (", répond" if g.maison.repond() else ", ne répond pas")),
+         ("Réglages", json.dumps({k: g.c[k] for k in REGLABLES if k not in ("maison_choix", "reveils")}, ensure_ascii=False))]
+    return ("\n".join("%s : %s" % x for x in L) + "\n\n--- micros\n" + sortie("arecord", "-l") + "\n\n--- enceintes\n" + sortie("aplay", "-l")
+            + "\n\n--- adresses\n" + sortie("ip", "-brief", "address")
+            + "\n\n--- journal\n" + sortie("journalctl", "-b", "--no-pager", "-n", "300", "-u", "gustavo", "-u", "gustavo-ecran", "-u", "gustavo-maj",
+                                          "-u", "gustavo-installation", "-u", "gustavo-demandes", "-u", "docker") + "\n")
+
+
 def fabriquer_serveur(g, port=80, adresse=""):
     acces, etats = Acces(g.c), {}
     types = {".html": "text/html; charset=utf-8", ".ttf": "font/ttf", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
-             ".svg": "image/svg+xml"}
+             ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
     class Page(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -482,7 +586,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
             q = dict(urllib.parse.parse_qsl(u.query))
             if u.path == "/":
                 return self.fichier("ecran.html" if self.ecran() else "reglages.html")
-            if u.path in ("/SpaceGrotesk.ttf", "/Urbanist-200.woff2", "/PlexMono-500.woff2", "/Pixelify-500.woff2", "/icone.svg",
+            if u.path in ("/SpaceGrotesk.ttf", "/Urbanist-200.woff2", "/PlexMono-500.woff2", "/Pixelify-500.woff2", "/icone.svg", "/icone.png", "/gustavo.webmanifest",
                           "/avatar.js", "/pages.js", "/visage.js", "/visi.js", "/cadrans.js", "/demarrage.js"):
                 return self.fichier(u.path[1:])
             if u.path == "/api/sante" and self.ecran():
@@ -491,7 +595,17 @@ def fabriquer_serveur(g, port=80, adresse=""):
             if not self.connecte():
                 return self.rendre(401, {"erreur": "mot de passe"})
             if u.path == "/api/appareil":
-                return self.rendre(200, appareil())
+                return self.rendre(200, dict(appareil(), vue={k: g.vue[k] for k in ("etat", "texte", "muet", "micro", "pret", "reveil", "minuteurs", "infos")}))
+            if u.path == "/api/journal":
+                return self.rendre(200, {"demandes": list(g.journal)})
+            if u.path == "/api/niveau":
+                return self.rendre(200, {"niveau": getattr(g.micro, "niveau", 0)})
+            if u.path == "/api/sauvegarde":
+                return self.rendre(200, json.dumps({"gustav0": VERSION, "reglages": {k: g.c[k] for k in REGLABLES}}, ensure_ascii=False, indent=1).encode(),
+                                   Content_Disposition='attachment; filename="Gustav0-reglages-%s.json"' % time.strftime("%Y-%m-%d"))
+            if u.path == "/api/diagnostic":
+                return self.rendre(200, diagnostic(g).encode(), "text/plain; charset=utf-8",
+                                   Content_Disposition='attachment; filename="Gustav0-diagnostic-%s.txt"' % time.strftime("%Y-%m-%d-%Hh%M"))
             if u.path == "/flux":
                 return self.flux()
             if u.path in ("/api/maison", "/api/meteo", "/api/agenda", "/api/musique", "/api/appareils"):
@@ -511,9 +625,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
                     return self.rendre(404, {"erreur": "introuvable"})
             if u.path == "/api/reglages":
                 import voix
-                return self.rendre(200, dict({k: g.c[k] for k in ("micro", "enceinte", "volume", "vitesse", "nuit_debut", "nuit_fin",
-                                                                   "avatar", "couleur", "expressivite", "cadran", "maj_auto", "maj_canal", "maison_choix",
-                                                                   "reveils", "reveil_lumiere", "retour")},
+                return self.rendre(200, dict({k: g.c[k] for k in REGLABLES},
                                              micros=voix.cartes("arecord"), enceintes=voix.cartes("aplay"),
                                              maison=g.maison.reliee, maison_prete=g.maison.repond(), muet=g.vue["muet"]))
             if u.path == "/maison/relier":
@@ -560,7 +672,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
         def do_POST(self):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > 10000 or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                if n > 20000 or not (self.headers.get("Content-Type") or "").startswith("application/json"):
                     self.close_connection = True
                     return self.rendre(400, {"erreur": "demande refusée"})
                 d = json.loads(self.rfile.read(n) or b"{}")
@@ -611,39 +723,27 @@ def fabriquer_serveur(g, port=80, adresse=""):
                     g.arreter_reveil(d["action"] == "repeter")
                 else:
                     try:
-                        L = [dict(id=re.sub(r"\W", "", str(x.get("id") or ""))[:16] or secrets.token_hex(4), actif=bool(x["actif"]),
-                                  heure=datetime.time.fromisoformat(x["heure"]).strftime("%H:%M"),
-                                  jours=sorted({int(j) for j in x["jours"] if 0 <= int(j) <= 6})) for x in d["reveils"][:20]]
-                    except (ValueError, KeyError, TypeError, AttributeError):
+                        g.c.enregistrer(reveils=valider({"reveils": d["reveils"]})["reveils"])
+                    except (ValueError, KeyError, TypeError):
                         return self.rendre(400, {"erreur": "réveil refusé"})
-                    g.c.enregistrer(reveils=L)
                     g.programmer()
                     return self.rendre(200, {"reveils": g.c["reveils"]})
             elif self.path == "/api/maison/delier":
                 g.maison.delier()
                 g.montrer(maison=False)
-            elif self.path == "/api/reglages":
+            elif self.path in ("/api/reglages", "/api/restaurer"):
                 try:
-                    plus = {k: str(d[k])[:80] for k in ("micro", "enceinte") if k in d}
-                    for k, bas, haut in (("volume", 0, 100), ("retour", 0, 600), ("vitesse", 70, 140), ("expressivite", 0, 100)):
-                        if k in d:
-                            plus[k] = max(bas, min(haut, int(d[k])))
-                    for k, L in (("avatar", AVATARS), ("cadran", CADRANS), ("couleur", COULEURS), ("maj_canal", ("main", "beta")), ("maj_auto", (True, False))):
-                        if k in d:
-                            plus[k] = L[L.index(d[k])]
-                    for k in ("nuit_debut", "nuit_fin"):
-                        if k in d:
-                            plus[k] = datetime.time.fromisoformat(d[k]).strftime("%H:%M")
-                    if "maison_choix" in d:
-                        plus["maison_choix"] = [str(x)[:120] for x in list(d["maison_choix"])[:24]]
-                    if "reveil_lumiere" in d:
-                        if d["reveil_lumiere"] and not re.fullmatch(r"light\.\w+", str(d["reveil_lumiere"])):
-                            raise ValueError
-                        plus["reveil_lumiere"] = str(d["reveil_lumiere"])
-                except (ValueError, TypeError):
+                    if self.path == "/api/restaurer" and "gustav0" not in d:
+                        return self.rendre(400, {"erreur": "Ce fichier n'est pas une sauvegarde de Gustav0"})
+                    plus = valider(d["reglages"] if self.path == "/api/restaurer" else {k: v for k, v in d.items() if k != "reveils"})
+                except (ValueError, TypeError, KeyError):
                     return self.rendre(400, {"erreur": "réglage refusé"})
                 g.c.enregistrer(**plus)
                 g.regler()
+                if "reveils" in plus:
+                    g.programmer()
+                if "blocs" in plus:
+                    threading.Thread(target=lambda: g.montrer(infos=g.lire_infos()), daemon=True).start()
                 if "micro" in plus and g.micro:
                     g.micro.relancer()
             else:
@@ -665,7 +765,7 @@ def principal():
     g.oreille = voix.Oreille(os.path.join(MODELES, "oreille"))
     g.oreille.apprendre(commandes.VOCABULAIRE)
     g.micro = voix.Micro(c, lambda present: g.montrer(micro=present))
-    for f in (g.noms_maison, g.sans_micro):
+    for f in (g.noms_maison, g.sans_micro, g.infos):
         threading.Thread(target=f, daemon=True).start()
     g.pret = True
     g.montrer(pret=True)

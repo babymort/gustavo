@@ -2,33 +2,33 @@
    creerPages(scene, poster) → { horloge, aller(i), etat(vue), ici } */
 document.head.appendChild(document.createElement("style")).textContent = `
 #pages{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;transition:opacity .25s var(--courbe)}
-#pages::-webkit-scrollbar{display:none}.reveille #pages{opacity:0;pointer-events:none}.sonne #pages{visibility:hidden}
+#pages [hidden],#puces[hidden],#puces [hidden]{display:none}#pages::-webkit-scrollbar{display:none}.reveille #pages{opacity:0;pointer-events:none}.sonne #pages{visibility:hidden}
 .page{position:relative;flex:0 0 100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#0b0b0d}
 .page.p{display:flex;flex-direction:column;gap:calc(var(--u)*2.4);padding:calc(var(--u)*4.4) calc(var(--u)*5) 72px;color:#f2f2f4;font-variant-numeric:tabular-nums}
-.page button{font:inherit;color:inherit;border:0;cursor:none;touch-action:manipulation}.page button:focus-visible{outline:2px solid #f0b378;outline-offset:2px}
+.page button{font:inherit;color:inherit;border:0;cursor:none;touch-action:manipulation}.page button:focus-visible{outline:2px solid var(--teinte);outline-offset:2px}
 .page h2{font-size:calc(var(--u)*3.4);font-weight:400;color:#a1a1a8;line-height:1.2}.tete{display:flex;justify-content:space-between;align-items:center;min-height:52px;gap:16px}
 .bouton{min-height:52px;padding:0 22px;border-radius:26px;background:#232327!important;font-size:max(18px,calc(var(--u)*2.6))!important;white-space:nowrap;flex:none}.bouton:active{background:#35353b!important}
 .vide{margin:auto;max-width:calc(var(--u)*70);text-align:center;font-size:calc(var(--u)*3.6);line-height:1.35;color:#c4c4ca;text-wrap:balance}
 #puces{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;transition:opacity .4s}#puces button{width:48px;height:48px;border:0;background:none;display:grid;place-items:center;cursor:none}
-#puces span{width:10px;height:10px;border-radius:5px;background:#55555c;transition:background-color .2s}#puces [aria-current=true] span{width:28px;background:#f0b378}
+#puces span{width:10px;height:10px;border-radius:5px;background:#55555c;transition:background-color .2s}#puces [aria-current=true] span{width:28px;background:var(--teinte)}
 .reveille #puces,.sonne #puces,.endormi #puces,.pose #puces{opacity:0;pointer-events:none}.clair:not(.nuit):not(.ailleurs) #puces span{background:#3d2f20}
 .tuiles{flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(max(150px,calc(var(--u)*24)),1fr));grid-auto-rows:minmax(84px,calc(var(--u)*26));gap:12px;overflow-y:auto;scrollbar-width:none}
 .tuile{border-radius:20px;padding:calc(var(--u)*2) calc(var(--u)*2.4);display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:6px;text-align:left;background:#1a1a1d;color:#d5d5da!important;transition:background-color .2s,color .2s}
 .tuile b{font-weight:500;font-size:max(20px,calc(var(--u)*3.3));line-height:1.12;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.tuile span{font-size:max(16px,calc(var(--u)*2.4))}
-.tuile.on{background:#f0b378;color:#1a1206!important}.tuile:active{transform:scale(.98)}
+.tuile.on{background:var(--teinte);color:#1a1206!important}.tuile:active{transform:scale(.98)}
 .meteo{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between}.meteo .g{display:flex;justify-content:space-between;align-items:flex-start}.meteo .g b{font-size:calc(var(--u)*17);line-height:1;font-weight:500}.meteo .g svg{width:calc(var(--u)*20);height:calc(var(--u)*20)}
 .heures{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;font-size:max(16px,calc(var(--u)*2.8));color:#a1a1a8}.heures div{display:flex;flex-direction:column;gap:4px}.heures b{font-weight:500;font-size:calc(var(--u)*4);color:#f2f2f4}.heures svg{width:calc(var(--u)*5);height:calc(var(--u)*5)}
 .jours{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:12px}.jours h2:not(:first-child){margin-top:12px}
-.rdv{display:grid;grid-template-columns:calc(var(--u)*17) minmax(0,1fr);align-items:center;flex:none;min-height:calc(var(--u)*9.4);padding:0 calc(var(--u)*2.8);border-radius:16px;background:#1a1a1d;font-size:calc(var(--u)*3.4)}.rdv b{font-weight:500}.rdv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rdv.un{background:#f0b378;color:#1a1206}
-.disque{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:calc(var(--u)*5);align-items:center}.disque .im{height:min(66vh,40vw);aspect-ratio:1;border-radius:20px;background:#f0b378 center/cover;display:grid;place-items:center}.disque .im svg{width:70%}
+.rdv{display:grid;grid-template-columns:calc(var(--u)*17) minmax(0,1fr);align-items:center;flex:none;min-height:calc(var(--u)*9.4);padding:0 calc(var(--u)*2.8);border-radius:16px;background:#1a1a1d;font-size:calc(var(--u)*3.4)}.rdv b{font-weight:500}.rdv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rdv.un{background:var(--teinte);color:#1a1206}
+.disque{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:calc(var(--u)*5);align-items:center}.disque .im{height:min(66vh,40vw);aspect-ratio:1;border-radius:20px;background:var(--teinte) center/cover;display:grid;place-items:center}.disque .im svg{width:70%}
 .disque h2{color:#f2f2f4;font-size:calc(var(--u)*5);font-weight:500;line-height:1.12;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.disque p{font-size:calc(var(--u)*3.2);color:#a1a1a8;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rail{height:8px;border-radius:4px;background:#232327;margin-top:calc(var(--u)*3);overflow:hidden}.rail i{display:block;height:100%;width:100%;background:#f0b378;transform-origin:0 0}.temps{display:flex;justify-content:space-between;font-size:max(16px,calc(var(--u)*2.4));color:#a1a1a8;margin-top:6px;min-height:1.4em}
-.commandes{display:flex;gap:12px;margin-top:calc(var(--u)*1.6)}.commandes button{width:72px;height:72px;border-radius:50%;background:#1f1f23;display:grid;place-items:center}.commandes button:active{background:#35353b}.commandes .jouer{background:#f0b378;color:#1a1206!important}.commandes svg{width:28px;height:28px;fill:currentColor}
+.rail{height:8px;border-radius:4px;background:#232327;margin-top:calc(var(--u)*3);overflow:hidden}.rail i{display:block;height:100%;width:100%;background:var(--teinte);transform-origin:0 0}.temps{display:flex;justify-content:space-between;font-size:max(16px,calc(var(--u)*2.4));color:#a1a1a8;margin-top:6px;min-height:1.4em}
+.commandes{display:flex;gap:12px;margin-top:calc(var(--u)*1.6)}.commandes button{width:72px;height:72px;border-radius:50%;background:#1f1f23;display:grid;place-items:center}.commandes button:active{background:#35353b}.commandes .jouer{background:var(--teinte);color:#1a1206!important}.commandes svg{width:28px;height:28px;fill:currentColor}
 .anneaux{flex:1;min-height:0;display:flex;gap:calc(var(--u)*4);justify-content:center;align-items:center}.anneau{display:flex;flex-direction:column;align-items:center;gap:12px;min-width:0}.anneau .rond{position:relative;width:min(56vh,70vw);aspect-ratio:1}.anneaux.n2 .rond{width:min(52vh,38vw)}.anneaux.n3 .rond{width:min(46vh,26vw)}
 .anneau svg{position:absolute;inset:0;transform:rotate(-90deg)}.anneau circle{fill:none;stroke-width:7}.anneau .txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.anneau .rond{container-type:inline-size}.anneau b{font-weight:500;font-size:22cqw;white-space:nowrap}.anneau .txt span{font-size:max(15px,8.5cqw);color:#a1a1a8;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .anneau .act{display:flex;gap:8px}.anneau .bouton{padding:0 16px}
-.presets{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:12px}.presets button{border-radius:20px;background:#1a1a1d;font-size:calc(var(--u)*5.4);font-weight:500;line-height:1}.presets small{display:block;font-size:max(16px,calc(var(--u)*2.3));font-weight:400;color:#a1a1a8;margin-top:8px}.presets button:active{background:#f0b378;color:#1a1206}.presets button:active small{color:#1a1206}
-#sonnerie{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*5);background:#f0b378;color:#1a1206}.sonne #sonnerie{display:flex}#sonnerie b{font-size:calc(var(--u)*27);font-weight:500;line-height:.8;font-variant-numeric:tabular-nums}#sonnerie p{font-size:calc(var(--u)*4)}
+.presets{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:12px}.presets button{border-radius:20px;background:#1a1a1d;font-size:calc(var(--u)*5.4);font-weight:500;line-height:1}.presets small{display:block;font-size:max(16px,calc(var(--u)*2.3));font-weight:400;color:#a1a1a8;margin-top:8px}.presets button:active{background:var(--teinte);color:#1a1206}.presets button:active small{color:#1a1206}
+#sonnerie{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*5);background:var(--teinte);color:#1a1206}.sonne #sonnerie{display:flex}#sonnerie b{font-size:calc(var(--u)*27);font-weight:500;line-height:.8;font-variant-numeric:tabular-nums}#sonnerie p{font-size:calc(var(--u)*4)}
 #sonnerie div{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}#sonnerie button{font:inherit;font-size:max(22px,calc(var(--u)*3.4));font-weight:500;min-height:88px;padding:0 calc(var(--u)*5);border:0;border-radius:44px;background:#1a1206;color:#fff;cursor:none}#sonnerie button.doux{background:#d99a5c;color:#1a1206}
 @media(orientation:portrait){.disque{grid-template-columns:1fr;justify-items:center;align-content:center;text-align:center}.disque>div:last-child{width:100%}.commandes{justify-content:center}.disque .im{height:min(40vh,80vw)}.presets{grid-template-columns:repeat(2,minmax(0,1fr))}.anneaux{flex-direction:column}.anneaux.n2 .rond{width:min(25vh,56vw)}.anneaux.n3 .rond{width:min(15vh,40vw)}.page.p{--u:min(1.55vw,1vh)}.meteo{justify-content:space-evenly}.n3 .anneau{flex-direction:row;gap:20px}.n3 .act{flex-direction:column}.heures{grid-template-columns:repeat(4,minmax(0,1fr))}.heures div:nth-child(5){display:none}}`;
 
@@ -40,7 +40,7 @@ const CIEL = (() => {
     hail: nuage() + flocons, lightning: nuage() + eclair, "lightning-rainy": nuage() + eclair, fog: '<path d="M18 34h64M12 50h76M20 66h60" stroke="#c4c4ca" stroke-width="7" stroke-linecap="round"/>', windy: vent, "windy-variant": vent, exceptional: nuage() };
 })();
 const ciel = t => `<svg viewBox="0 0 100 100" aria-hidden="true">${CIEL[t] || CIEL.cloudy}</svg>`;
-const NOMS_PAGES = ["Horloge", "Minuteurs", "Météo", "Agenda", "Maison", "Musique"];
+const CLES_PAGES = ["", "minuteurs", "meteo", "agenda", "maison", "musique"], NOMS_PAGES = ["Horloge", "Minuteurs", "Météo", "Agenda", "Maison", "Musique"];
 
 function creerPages(scene, poster) {
   const H = (n, props = {}, ...enfants) => { const e = Object.assign(document.createElement(n), props); e.append(...enfants.filter(x => x != null)); return e; };
@@ -69,7 +69,7 @@ function creerPages(scene, poster) {
       const dit = x => x.genre === "cover" ? (x.actif ? "Ouvert" : "Fermé") : x.genre === "scene" || x.genre === "script" ? "Lancer" : x.actif ? (x.niveau && x.niveau < 100 ? x.niveau + " %" : "Allumé") : "Éteint";
       const tuile = x => { const lancer = x.genre === "scene" || x.genre === "script", b = H("button", { className: "tuile" + (x.actif && !lancer ? " on" : ""), ariaPressed: String(x.actif) }, H("b", { textContent: x.nom }), H("span", { textContent: dit(x) }));
         b.onclick = async () => { if (!lancer) { x.actif = !x.actif; x.niveau = null; b.className = "tuile" + (x.actif ? " on" : ""); b.lastChild.textContent = dit(x); } lu[4] = ""; await poster("/api/maison/agir", { ids: [x.id], action: lancer ? "turn_on" : "toggle" }); setTimeout(lire, 1200); }; return b; };
-      return [H("div", { className: "tete" }, H("h2", { textContent: !L.length ? "Maison" : n === 0 ? "Tout est éteint" : n === 1 ? "Une lumière allumée" : n + " lumières allumées" }), n ? bouton("Tout éteindre", async () => { await poster("/api/maison/agir", { ids: L.map(x => x.id), action: "turn_off" }); setTimeout(lire, 600); }) : null), H("div", { className: "tuiles" }, ...d.map(tuile))];
+      return [H("div", { className: "tete" }, H("h2", { textContent: !L.length ? "Appareils" : n === 0 ? "Tout est éteint" : n === 1 ? "Une lumière allumée" : n + " lumières allumées" }), n ? bouton("Tout éteindre", async () => { await poster("/api/maison/agir", { ids: L.map(x => x.id), action: "turn_off" }); setTimeout(lire, 600); }) : null), H("div", { className: "tuiles" }, ...d.map(tuile))];
     },
     5: d => {
       if (d.rien) return [vide("Aucune musique en cours")];
@@ -92,15 +92,15 @@ function creerPages(scene, poster) {
     if (!L.length) return poser(1, "presets", H("div", { className: "tete" }, H("h2", { textContent: "Lancer un minuteur" })), H("div", { className: "presets" }, ...[1, 3, 5, 10, 15, 20, 30, 60].map(m => { const b = H("button", { onclick: () => poster("/api/minuteur", { duree: m * 60 }) }, String(m)); b.append(H("small", { textContent: m > 1 ? "minutes" : "minute" })); return b; })));
     const M = L.slice(0, 3);
     poser(1, M.map(x => [x.id, x.nom]), H("div", { className: "anneaux n" + M.length }, ...M.map(x => {
-      const e = H("div", { className: "anneau" }), r = H("div", { className: "rond" }); r.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" stroke="#232327"/><circle cx="50" cy="50" r="46" stroke="#f0b378" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100"/></svg>';
+      const e = H("div", { className: "anneau" }), r = H("div", { className: "rond" }); r.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" stroke="#232327"/><circle cx="50" cy="50" r="46" stroke="var(--teinte)" stroke-linecap="round" pathLength="100" stroke-dasharray="100 100"/></svg>';
       r.append(H("div", { className: "txt" }, H("b"), x.nom ? H("span", { textContent: x.nom }) : null)); e.append(r, H("div", { className: "act" }, bouton("+ 1 min", () => poster("/api/minuteur", { id: x.id, plus: 60 })), bouton("Annuler", () => poster("/api/minuteur", { id: x.id })))); return e;
     })));
     P[1].querySelectorAll(".anneau").forEach((e, i) => { const s = M[i].fin - t; e.querySelector("b").textContent = s >= 3600 ? (s / 3600 | 0) + " h " + deux(s % 3600 / 60 | 0) : duree(s); e.querySelectorAll("circle")[1].style.strokeDashoffset = 100 - 100 * Math.max(0, Math.min(1, s / M[i].duree)); });
   }
   function rester() { clearTimeout(retour); document.body.classList.remove("pose"); clearTimeout(pose); pose = setTimeout(() => document.body.classList.toggle("pose", !ici), 5000); if (ici && vue.retour && !(ici === 1 && vue.minuteurs.length)) retour = setTimeout(() => aller(0), vue.retour * 1000); }
-  function aller(i) { pages.scrollTo({ left: i * pages.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); }
-  function arrive() { const i = Math.round(pages.scrollLeft / pages.clientWidth) || 0; if (i !== ici) { ici = i; document.body.classList.toggle("ailleurs", !!i); [...puces.children].forEach((b, k) => b.setAttribute("aria-current", k === i)); lire(); minuteurs(); } rester(); }
-  pages.addEventListener("scroll", arrive, { passive: true }); addEventListener("pointerdown", rester); addEventListener("resize", () => pages.scrollTo({ left: ici * pages.clientWidth, behavior: "instant" }));
+  function aller(i) { pages.scrollTo({ left: P[i].offsetLeft, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); }
+  function arrive() { const i = P.reduce((m, e, k) => !e.hidden && Math.abs(e.offsetLeft - pages.scrollLeft) < Math.abs(P[m].offsetLeft - pages.scrollLeft) ? k : m, 0); if (i !== ici) { ici = i; document.body.classList.toggle("ailleurs", !!i); [...puces.children].forEach((b, k) => b.setAttribute("aria-current", k === i)); lire(); minuteurs(); } rester(); }
+  pages.addEventListener("scroll", arrive, { passive: true }); addEventListener("pointerdown", rester); addEventListener("resize", () => pages.scrollTo({ left: P[ici].offsetLeft, behavior: "instant" }));
   puces.children[0].setAttribute("aria-current", true); rester(); minuteurs();
   setInterval(() => { if (ici === 1) minuteurs(); else avancer(); }, 500);
 
@@ -108,7 +108,8 @@ function creerPages(scene, poster) {
   return {
     horloge: P[0], aller, get ici() { return ici; },
     etat(v) {
-      const avant = vue; vue = v; document.body.classList.toggle("sonne", v.etat === "reveil"); if (v.etat === "reveil") son.firstChild.textContent = v.texte.replace(/^0/, "");
+      const avant = vue; vue = v;
+      if (v.pages) P.forEach((e, i) => { const cachee = i > 0 && !v.pages.includes(CLES_PAGES[i]); if (e.hidden !== cachee) { e.hidden = puces.children[i].hidden = cachee; if (cachee && ici === i) aller(0); } }), puces.hidden = !v.pages.length; document.body.classList.toggle("sonne", v.etat === "reveil"); if (v.etat === "reveil") son.firstChild.textContent = v.texte.replace(/^0/, "");
       if (v.etat !== "veille" && avant.etat === "veille") clearTimeout(retour); if (v.etat === "veille" && avant.etat !== "veille") { rester(); lire(); }
       if (v.minuteurs.length > avant.minuteurs.length && ici === 1) lu[1] = ""; minuteurs();
     },

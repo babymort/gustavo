@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><title>Gustav0</title><link rel="icon" href="/icone.svg"><meta name="viewport" content="width=device-width">
 <style>
 @font-face{font-family:"Space Grotesk";src:url(/SpaceGrotesk.ttf);font-weight:300 700}
-:root{--fond:#0b0b0d;--texte:#f2f2f4;--second:#98989f;--ambre:#f0b378;--leve:#1c1c1f;--courbe:cubic-bezier(.2,.8,.2,1);--u:min(1vw,1.7vh)}
+:root{--teinte:#f0b378;--fond:#0b0b0d;--texte:#f2f2f4;--second:#98989f;--ambre:var(--teinte);--leve:#1c1c1f;--courbe:cubic-bezier(.2,.8,.2,1);--u:min(1vw,1.7vh)}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--fond);color:var(--texte);font-family:"Space Grotesk",sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
 body.nuit{--texte:#8a6a4a;--second:#6f5a45;--ambre:#a8794c}
@@ -53,26 +53,30 @@ function eveiller() { if (!reveil) return; const r = reveil; reveil = null; souv
 let etatVu = "veille";
 /* Change de cadran sans recharger la page. */
 function poserCadran() {
-  if (cadran && nomCadran === vue.cadran) { cadran.marche(vue.etat === "veille" && fini); return; }
+  const voulu = nuit() && vue.cadran_nuit || vue.cadran;
+  if (cadran && nomCadran === voulu) { cadran.marche(vue.etat === "veille" && fini); return; }
   if (cadran) cadran.retirer();
-  nomCadran = vue.cadran; cadran = creerCadran(pages.horloge, nomCadran); cadran.marche(fini && vue.etat === "veille");
+  nomCadran = voulu; cadran = creerCadran(pages.horloge, nomCadran); cadran.marche(fini && vue.etat === "veille");
   $("scene").classList.toggle("sans-points", !cadran.points); B.toggle("clair", ["fin", "pixel"].includes(nomCadran)); battreUneFois();
 }
 
-function reste(s) { s = Math.max(0, Math.ceil(s)); const h = s / 3600 | 0; return (h ? h + ":" + deux(s % 3600 / 60 | 0) : s / 60 | 0) + ":" + deux(s % 60); }
+function nuit() { const d = new Date(), t = deux(d.getHours()) + ":" + deux(d.getMinutes()), [a, b] = vue.nuit; return a < b ? t >= a && t < b : a !== b && (t >= a || t < b); }
+let nuitVue;
 function battreUneFois() {
-  const d = new Date(), t = deux(d.getHours()) + ":" + deux(d.getMinutes()), [a, b] = vue.nuit;
+  const d = new Date(), t = deux(d.getHours()) + ":" + deux(d.getMinutes()), n = nuit();
   mettre($("petite"), t);
-  if (cadran) cadran.battre(d, vue.minuteurs.slice(0, 3).map(x => (x.nom ? x.nom + " " : "") + reste(x.fin - d / 1000)).join("  ·  "));
-  B.toggle("nuit", vue.etat === "veille" && !pages.ici && (a < b ? t >= a && t < b : a !== b && (t >= a || t < b)));
+  if (cadran) cadran.battre(d, ligne(vue, d));
+  if (n !== nuitVue) { const debut = nuitVue === undefined; nuitVue = n; if (!debut && vue.cadran_nuit) changerCadran(); }
+  B.toggle("nuit", vue.etat === "veille" && !pages.ici && n);
 }
+/* Le visage simple est posé sur les deux points du cadran : il faut recharger. */
+function changerCadran() { const ancien = nomCadran; poserCadran(); if (ancien !== nomCadran && vue.avatar.avatar === "simple") location.reload(); }
 function battre() { battreUneFois(); setTimeout(battre, 1000 - Date.now() % 1000 + 5); }
 function afficher(v) {
   // Nouvelle version installée ou avatar changé : l'écran se recharge.
   const cle = v.version + JSON.stringify(v.avatar);
   if (!avatar) { depart = cle; vue = v; poserCadran(); avatar = creerAvatar($("scene"), cadran.points || [...document.querySelectorAll(".centre i")], v.avatar); }
   else if (cle !== depart) return location.reload();
-  const memeCadran = v.cadran === nomCadran;
   const change = v.etat !== etatVu; etatVu = v.etat; vue = v;
   const parle = !["veille", "reveil"].includes(v.etat); B.toggle("reveille", parle); pages.etat(v); B.toggle("muet", v.muet);
   $("micro").setAttribute("aria-label", v.muet ? "Rallumer le micro" : "Couper le micro");
@@ -82,12 +86,13 @@ function afficher(v) {
     mettre($("paroles"), v.texte || (v.etat === "ecoute" ? "Je t'écoute" : ""));
     $("paroles").className = (v.texte.length > 70 ? "long " : "") + (v.etat === "parole" ? "" : "entendu");
   }
-  poserCadran(); if (!memeCadran && v.avatar.avatar === "simple") return location.reload();
+  const ancien = nomCadran; poserCadran(); if (ancien !== nomCadran && v.avatar.avatar === "simple") return location.reload();
+  teinter(document.documentElement, v.teinte); B.toggle("sans-date", !!v.blocs && !v.blocs.includes("date")); battreUneFois();
   if (v.pret) document.fonts.ready.then(eveiller);
   avis();
 }
 function avis() {
-  mettre($("avis"), !relie || !vue.pret ? (reveil ? "" : "Gustav0 se prépare") : vue.muet ? "Micro coupé" : !vue.micro ? "Branche un micro USB" : !vue.maison ? "Pour relier la maison, ouvre gustavo.local sur ton téléphone" : vue.reveil && vue.reveil.quand - Date.now() / 1000 < 57600 ? "Réveil à " + vue.reveil.heure.replace(/^0/, "").replace(":", " h ").replace(" 00", "") : "");
+  mettre($("avis"), !relie || !vue.pret ? (reveil ? "" : "Gustav0 se prépare") : vue.muet ? "Micro coupé" : !vue.micro ? "Branche un micro USB" : !vue.maison ? "Pour relier la maison, ouvre gustavo.local sur ton téléphone" : vue.reveil && (vue.blocs || []).includes("reveil") && vue.reveil.quand - Date.now() / 1000 < 57600 ? "Réveil à " + vue.reveil.heure.replace(/^0/, "").replace(":", " h ").replace(" 00", "") : "");
   B.toggle("averti", !!$("avis").textContent);
 }
 const flux = new EventSource("/flux");

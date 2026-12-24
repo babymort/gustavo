@@ -4,6 +4,7 @@ After=network.target sound.target
 
 [Service]
 User=gustavo-voix
+SupplementaryGroups=systemd-journal
 ExecStart=/opt/gustavo/py/bin/python /opt/gustavo/actuelle/appli/gustavo.py
 Restart=always
 RestartSec=3

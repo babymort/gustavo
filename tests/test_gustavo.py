@@ -109,7 +109,7 @@ class Serveur(unittest.TestCase):
         try: return urllib.request.build_opener(Non).open(r, timeout=5)
         except urllib.error.HTTPError as x: return x
     def test_acces(self):
-        for u, d in (("/flux", None), ("/api/reglages", None), ("/maison/relier", None), ("/maison/retour?code=x", None), ("/api/ordre", {"texte": "x"}), ("/api/toucher", {}), ("/api/maison", None), ("/pochette", None), ("/api/maison/agir", {}), ("/api/minuteur", {"duree": 9}), ("/api/reveil", {"reveils": []}), ("/api/reglages", {"volume": 1})):
+        for u, d in (("/flux", None), ("/api/reglages", None), ("/maison/relier", None), ("/maison/retour?code=x", None), ("/api/ordre", {"texte": "x"}), ("/api/toucher", {}), ("/api/maison", None), ("/pochette", None), ("/api/journal", None), ("/api/sauvegarde", None), ("/api/diagnostic", None), ("/api/niveau", None), ("/api/restaurer", {}), ("/api/maison/agir", {}), ("/api/minuteur", {"duree": 9}), ("/api/reveil", {"reveils": []}), ("/api/reglages", {"volume": 1})):
             self.assertEqual(self.appel(u, d).status, 401, u)
         self.assertEqual(self.appel("/api/entrer", {"mdp": "faux"}).status, 403)
         r = self.appel("/api/entrer", {"mdp": "motdepasse1"}); self.assertEqual(r.status, 200); k = r.headers["Set-Cookie"].split(";")[0]
@@ -141,6 +141,17 @@ class Serveur(unittest.TestCase):
         self.assertEqual(a("/api/minuteur", {"duree": 60, "nom": "thé"}).status, 200); self.assertEqual(a("/api/minuteur", {"duree": "x"}).status, 400)
         self.assertEqual(len(json.load(a("/api/reveil", {"reveils": [{"heure": "07:30", "jours": [0, 6], "actif": True}]}))["reveils"]), 1); self.assertEqual(a("/api/reveil", {"reveils": [{"heure": "99:99", "jours": [], "actif": True}]}).status, 400)
         self.g.maison.base = "http://127.0.0.1:9"; self.g.maison._cache.clear(); self.g.maison._jeton = None; self.assertEqual(json.load(a("/api/maison"))["etat"], "injoignable")
+    def test_sauvegarde(self):
+        a = lambda u, d=None: self.appel(u, d, hote="127.0.0.1"); g = self.g
+        g.c.enregistrer(ha_rafraichir="SECRET", volume=35, teinte="bleu"); g.reveil(7, 0, [1]); s = json.load(a("/api/sauvegarde")); self.assertNotIn("SECRET", json.dumps(s)); self.assertFalse({"mdp", "mdp_sel", "ha_rafraichir"} & set(s["reglages"]))
+        g.c.enregistrer(volume=80, teinte="ambre", reveils=[]); self.assertEqual(a("/api/restaurer", s).status, 200); self.assertEqual((g.c["volume"], g.vue["teinte"], g.vue["reveil"]["heure"], g.c["ha_rafraichir"]), (35, "bleu", "07:00", "SECRET"))
+        for d in ({}, {"gustav0": "x"}, {"gustav0": "x", "reglages": {"cadran": "../x"}}, {"gustav0": "x", "reglages": {"reveils": [{}]}}, {"gustav0": "x", "reglages": []}): self.assertEqual(a("/api/restaurer", d).status, 400, d)
+        a("/api/restaurer", {"gustav0": "x", "reglages": {"mdp": "pirate", "volume": 50}}); self.assertNotEqual(g.c["mdp"], "pirate")
+        a("/api/ordre", {"texte": "quelle heure est-il"}); a("/api/ordre", {"texte": "xyz abc"}); j = json.load(a("/api/journal"))["demandes"]; self.assertEqual([x["compris"] for x in j], [False, True])
+        d = a("/api/diagnostic").read().decode(); self.assertIn("Version", d); self.assertNotIn("SECRET", d); self.assertNotIn("xyz", d); self.assertNotIn(g.c["mdp"], d)
+        self.assertEqual(a("/gustavo.webmanifest").headers["Content-Type"], "application/manifest+json"); self.assertEqual(a("/api/niveau").status, 200)
+    def test_infos(self):
+        g = monter(ha_rafraichir="R", ha_client="c", blocs=["meteo", "agenda"]); d = g.lire_infos(); self.assertEqual(d["meteo"], "4°, éclaircies"); self.assertRegex(d["agenda"], "^Repérage à .* demain$")
     def test_mdp(self):
         k = lambda m: self.appel("/api/entrer", {"mdp": m}); c = k("motdepasse1").headers["Set-Cookie"].split(";")[0]
         self.assertEqual(self.appel("/api/mdp", {"ancien": "faux", "nouveau": "nouveaumot12"}, Cookie=c).status, 403); self.assertEqual(self.appel("/api/mdp", {"ancien": "motdepasse1", "nouveau": "court"}, Cookie=c).status, 403)

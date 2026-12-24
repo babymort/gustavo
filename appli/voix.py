@@ -38,7 +38,7 @@ class Micro:
 
     def __init__(self, config, signaler=lambda present: None):
         self.c, self.signaler = config, signaler
-        self.p = None
+        self.p, self.niveau = None, 0                       # niveau : 0 à 100, pour la jauge de la page web
 
     def relancer(self):
         if self.p:
@@ -55,7 +55,9 @@ class Micro:
                     if not bon:
                         bon = True
                         self.signaler(True)
+                    self.niveau = int(100 * min(1, np.abs(np.frombuffer(b, np.int16).astype(np.int32)).max() / 20000) ** .5)
                     yield b
+                self.niveau = 0
                 self.p.kill()
                 self.p.wait()
             self.signaler(False)
