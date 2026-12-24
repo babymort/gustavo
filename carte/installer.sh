@@ -5,12 +5,48 @@ SRC=/boot/firmware/gustavo
 ETAT=/var/lib/gustavo-installation
 VOIX=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx
 OREILLE=https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 mkdir -p "$ETAT"
 
-dire() { echo "$*"; { printf '\033c\n\n   Gustav0 s'\''installe\n\n   %s\n\n   Ne débranche pas le boîtier. Il redémarrera tout seul.\n' "$*" > /dev/tty1; } 2>/dev/null || true; }
-trap '[ $? = 0 ] || dire "Un souci à cette étape. Nouvel essai dans 30 secondes. Vérifie Internet si ça dure."' EXIT
+# --- écran d'installation : le 0 de Gustav0, l'étape en cours et l'avancement -----------------------------
+ECRAN=${ECRAN:-/dev/tty1}
+MOT=$(mktemp); NUMERO=0; DESSIN=
+dessiner() { # numéro d'étape, tour (secondes)
+  local L C l i x m marge haut vide plein yeux=".#.#." s=$2
+  read -r L C < <(stty size < "$ECRAN" 2>/dev/null || echo "30 100"); [ "${C:-0}" -gt 20 ] || { L=30; C=100; }
+  [ $((s % 7)) = 5 ] && yeux="....."                        # il cligne des yeux
+  local G=("..#####.." ".##...##." "##.....##" "##${yeux}##" "##.#.#.##" "##${yeux}##" "##.....##" "##.....##" ".##...##." "..#####..")
+  haut=$(((L - 18) / 2)); [ $haut -gt 0 ] || haut=0
+  printf '\033]P3f0b378\033[?25l\033[H'                      # l'ambre de Gustav0 à la place du jaune
+  for ((i = 0; i < haut; i++)); do printf '\033[0m\033[K\n'; done
+  marge=$(((C - 18) / 2)); vide=$(printf '%*s' $marge '')
+  for l in "${G[@]}"; do
+    printf '\033[0m%s' "$vide"
+    for ((x = 0; x < 9; x++)); do if [ "${l:x:1}" = "#" ]; then printf '\033[43m  '; else printf '\033[0m  '; fi; done
+    printf '\033[0m\033[K\n'
+  done
+  m=$(cat "$MOT"); local bas="Ne le débranche pas. Il redémarrera tout seul."
+  printf '\033[K\n%*s%s\033[K\n\033[K\n' $(((C - ${#m}) / 2 > 0 ? (C - ${#m}) / 2 : 0)) '' "$m"
+  plein=$((40 * ($1 > 0 ? $1 - 1 : 0) / 5 + 1)); [ $plein -le 40 ] || plein=40; marge=$(((C - 40) / 2 > 0 ? (C - 40) / 2 : 0))
+  printf '%*s\033[43m%*s\033[100m%*s\033[0m\033[K\n\033[K\n' $marge '' $plein '' $((40 - plein)) ''
+  m="$bas Depuis $((s / 60)) min."; printf '%*s%s\033[K\033[J' $(((C - ${#m}) / 2 > 0 ? (C - ${#m}) / 2 : 0)) '' "$m"
+}
+animer() { local s=0; printf '\033[2J' > "$ECRAN"; while sleep 1; do dessiner "$1" $s > "$ECRAN"; s=$(($(date +%s) - DEBUT)); done; }
+DEBUT=$(date +%s)
+arreter_dessin() { [ -z "$DESSIN" ] || kill "$DESSIN" 2>/dev/null || true; DESSIN=; }
+dire() {
+  echo "$*"; printf %s "$*" > "$MOT"; arreter_dessin
+  [ -w "$ECRAN" ] || return 0
+  dessiner "$NUMERO" 0 > "$ECRAN" 2>/dev/null || true
+  animer "$NUMERO" 2>/dev/null & DESSIN=$!
+}
+fini() {
+  [ "$1" = 0 ] || dire "Un souci à cette étape. Nouvel essai dans 30 secondes. Vérifie Internet si ça dure."
+  arreter_dessin; rm -f "$MOT"
+}
+trap 'fini $?' EXIT
 etape() { # etape nom "texte" fonction
+  NUMERO=$1
   [ -e "$ETAT/$1" ] && return 0
   dire "$2"; "$3"; touch "$ETAT/$1"
 }

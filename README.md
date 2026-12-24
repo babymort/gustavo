@@ -16,3 +16,5 @@ Dépannage : `ssh gustavo@gustavo.local`, puis `journalctl -u gustavo-installati
 Avatar : Visi, de joshkim456 (MIT), inclus. Logiciels tiers téléchargés à l'installation : Home Assistant (Apache-2.0), Vosk et son modèle français (Apache-2.0), Piper (GPL-3.0) et la voix « tom ». Police Space Grotesk (OFL).
 
 `tests/test_maj.py` : mises à jour de bout en bout avec un faux GitHub.
+
+Régie : `http://gustavo.local/regie/rouge?cle=…` (aussi `vert`, `eteint`, `pause`, `fin`). La clé est dans la page web, onglet Régie.
