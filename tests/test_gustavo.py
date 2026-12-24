@@ -123,13 +123,13 @@ class Voix(unittest.TestCase):
         return L
     def test_ordres(self):
         bon = 0; E = {"Gustavo, allume le salon.": "allumée", "Gustavo, quelle heure est-il ?": "Il est", "Gustavo, mets un minuteur de cinq minutes.": "5 minutes lancé", "Gustavo, éteins le salon.": "allumée",
-             "Gustavo, annule le minuteur.": "annulé", "Gustavo, quel jour sommes-nous ?": "Nous sommes", "Gustavo, baisse le son.": "Volume", "Gustavo, mets un minuteur de vingt-cinq minutes.": "25 minutes lancé"}
+             "Gustave, allume le salon.": "allumée", "Gustave, quelle heure est-il ?": "Il est", "Gustave, mets un minuteur de dix minutes.": "10 minutes lancé", "Gustavo, annule le minuteur.": "annulé", "Gustavo, quel jour sommes-nous ?": "Nous sommes", "Gustavo, baisse le son.": "Volume", "Gustavo, mets un minuteur de vingt-cinq minutes.": "25 minutes lancé"}
         for p, a in E.items():
             t = time.time(); r = self.parler(p); ok = len(r) == 1 and a in r[0]; bon += ok; print(" ", "ok " if ok else "NON", p, r, "%.1fs" % (time.time() - t))
-        self.assertGreaterEqual(bon, 7)
+        self.assertGreaterEqual(bon, 10)
     def test_pause(self): self.assertIn("allumée", " ".join(self.parler("Gustavo.", "Allume le salon.")))
     def test_pas_de_reveil(self):
-        r = self.parler("Bonjour, comment vas-tu aujourd'hui ?", "On a juste acheté du pain ce matin.", "Il fait beau, on devrait sortir avec Auguste et les enfants.", "Le tournage commence à neuf heures en régie.", "Elle est juste à la cave, mets le couvert.", "Le buste est arrivé, allume la télé.", "Gustave, allume le salon."); self.assertEqual(r, [])
+        r = self.parler("Bonjour, comment vas-tu aujourd'hui ?", "On a juste acheté du pain ce matin.", "Il fait beau, on devrait sortir avec Auguste et les enfants.", "Le tournage commence à neuf heures en régie.", "Elle est juste à la cave, mets le couvert.", "Le buste est arrivé, allume la télé."); self.assertEqual(r, [])
     def test_enveloppe(self):
         a, f = self.g.bouche.synthese("Bonjour"); e = self.g.bouche.enveloppe(a, f); self.assertAlmostEqual(len(e) * .05, len(a) / f, delta=.06); self.assertTrue(max(e) == 1 and min(e) >= 0)
 

@@ -12,7 +12,7 @@ DIZAINES = {"vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante"
 MOTS_NOMBRES = sorted({*UNITES, *DIZAINES, "cent", "et", "demi", "demie"})
 
 # Mots donnés à l'oreille pour qu'elle reconnaisse mieux les ordres courants (les noms de la maison s'y ajoutent).
-VOCABULAIRE = MOTS_NOMBRES + """gustavo allume allumer éteins éteindre ouvre ouvrir ferme fermer mets mettre règle baisse monte
+VOCABULAIRE = MOTS_NOMBRES + """gustavo gustave allume allumer éteins éteindre ouvre ouvrir ferme fermer mets mettre règle baisse monte
 augmente diminue lance arrête stop pause active désactive coupe annule le la les l' un une des du de d' à au aux dans et sur
 toutes tous tout lumière lumières lampe lampes prise prises volet volets chauffage thermostat température musique télé télévision
 son volume micro minuteur minuteurs minute minutes seconde secondes heure heures pour cent pourcent degrés rouge bleu vert blanc
@@ -33,7 +33,7 @@ def sans_accents(t):
 def nettoyer(texte):
     """« gustavo mais un minuteur… » → « mets un minuteur… »"""
     t = re.sub(r"\s+", " ", texte.lower().replace("’", "'")).strip(" .?!,")
-    t = re.sub(r"^.*\bgustavo\b[ ,]*", "", t)
+    t = re.sub(r"^.*\bgustav[eo]\b[ ,]*", "", t)
     for a, b in CONFUSIONS:
         t = re.sub(a, b, t)
     return t
@@ -104,7 +104,7 @@ def comprendre(texte, d):
     """Texte nettoyé → (action, valeur) ou None si ce n'est pas pour Gustavo seul. d = maintenant."""
     t = sans_accents(texte).replace("-", " ")
     brut = texte.replace("-", " ")
-    if re.fullmatch(r"(?:stop|arrete(?: toi)?|tais toi|silence|chut|laisse tomber|rien|merci)(?: gustavo)?", t):
+    if re.fullmatch(r"(?:stop|arrete(?: toi)?|tais toi|silence|chut|laisse tomber|rien|merci)(?: gustav[eo])?", t):
         return "silence", None
     if re.search(r"\bminuteurs?\b|\bcompte a rebours\b", t):
         if re.search(r"\b(?:arrete|annule|stop|coupe|supprime|enleve)", t):
@@ -133,5 +133,5 @@ def comprendre(texte, d):
     if re.fullmatch(r"(?:coupe|desactive|arrete|eteins) (?:le|ton) micro", t):
         return "micro_couper", None
     if re.search(r"\b(?:qui es tu|t'es qui|comment tu t'appelles)\b", t):
-        return "dire", "Je suis Gustavo. Je m'occupe de la maison, de l'heure et des minuteurs."
+        return "dire", "Je suis Gustave, l'assistant de Gustavo. Je m'occupe de la maison, de l'heure et des minuteurs."
     return None

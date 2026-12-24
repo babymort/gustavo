@@ -9,6 +9,7 @@ import time
 import numpy as np
 
 TAUX = 16000
+NOMS = {"gustavo", "gustave"}                               # l'appareil et son IA : il répond aux deux
 BLOC = 1600                                                 # 0,1 s
 
 
@@ -62,7 +63,7 @@ class Micro:
 
 
 class Oreille:
-    """Écoute en continu ; « Gustavo » dans une phrase la rend intéressante. Un seul fil l'utilise.
+    """Écoute en continu ; « Gustavo » ou « Gustave » dans une phrase la rend intéressante. Un seul fil l'utilise.
     L'écoute est libre (elle se trompe rarement de mot) ; le vocabulaire de la maison ne sert qu'en deuxième essai."""
     ATTENTE, MAXI = 6, 12                                   # secondes de silence tolérées, durée maxi d'un ordre
 
@@ -103,7 +104,7 @@ class Oreille:
         if dormait:
             bloc = b"".join(list(self.passe)[-4:])
         t, fini = self._lire(bloc)
-        if "gustavo" not in t.split():
+        if not NOMS & set(t.split()):
             return False
         self.fin = t if fini else None
         return True
@@ -113,11 +114,11 @@ class Oreille:
         if touche:
             self.oublier()
         nomme, garde, n, dernier = touche, list(self.passe), 0, ""
-        suite = lambda t: re.sub(r"^.*\bgustavo\b ?", "", t)
+        suite = lambda t: re.sub(r"^.*\bgustav[eo]\b ?", "", t)
         t, fini = self.fin or "", bool(self.fin)
         while True:
             if fini:
-                if not nomme and "gustavo" not in t.split():
+                if not nomme and not NOMS & set(t.split()):
                     return []                               # la fin de la phrase a montré que ce n'était pas « Gustavo »
                 nomme = True
                 if suite(t):
@@ -128,7 +129,7 @@ class Oreille:
             b = next(blocs, None)
             if b is None or n > self.MAXI * 10:
                 t = json.loads(self.r.FinalResult())["text"]
-                return [t] if suite(t) and (nomme or "gustavo" in t.split()) else []
+                return [t] if suite(t) and (nomme or NOMS & set(t.split())) else []
             if not continuer() or not dernier and n > self.ATTENTE * 10:
                 return []
             n += 1
@@ -141,7 +142,7 @@ class Oreille:
             r = self.vosk.KaldiRecognizer(self.m, TAUX, json.dumps(self.mots + ["[unk]"], ensure_ascii=False))
             r.AcceptWaveform(son)
             t = json.loads(r.FinalResult())["text"]
-            return "" if "[unk]" in re.sub(r"^.*\bgustavo\b", "", t) or t == premier else t
+            return "" if "[unk]" in re.sub(r"^.*\bgustav[eo]\b", "", t) or t == premier else t
         return [essai] if self.mots else []
 
 
