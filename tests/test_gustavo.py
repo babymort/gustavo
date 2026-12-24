@@ -48,6 +48,7 @@ class Texte(unittest.TestCase):
                      "minuteur d'une heure et quart": ("minuteur", (4500, "")), "minuteur de deux minutes trente": ("minuteur", (150, "")), "minuteur de quatre-vingt-dix secondes": ("minuteur", (90, "")),
                      "minuteur une minute et demie": ("minuteur", (90, "")), "minuteur d'une demi-heure": ("minuteur", (1800, "")), "minuteur de trente secondes": ("minuteur", (30, "")),
                      "minuteur de deux minutes trente secondes": ("minuteur", (150, "")), "minuteur de soixante et onze minutes": ("minuteur", (4260, "")),
+                     "Minuteur de 5 min.": ("minuteur", (300, "")), "minuteur d'1h30": ("minuteur", (5400, "")), "Réveille-moi à 7h30.": ("reveil", ((7, 30), [])), "minuteur de 45s": ("minuteur", (45, "")),
                      "annule le minuteur": ("minuteur_annuler", None), "combien de temps reste-t-il au minuteur": ("minuteur_reste", None),
                      "mets un minuteur": ("dire", "Un minuteur de combien de temps ?"),
                      "baisse le son": ("volume_relatif", -15), "mets le volume à cinquante": ("volume", 50), "mets le son à trente pour cent": ("volume", 30), "monte le volume de dix": ("volume_relatif", 10),

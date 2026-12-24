@@ -181,6 +181,33 @@ class Cerveau:
         return [x for x, s in sorted(((x, s) for x, s in L if s and s.get("pret") and not s.get("arret")),
                                      key=lambda y: (bool(y[1].get("occupe")), -int(y[1].get("rang") or 0)))]
 
+    # --- écoute ------------------------------------------------------------
+    def prevenir(self):
+        """Gustav0 vient d'entendre son nom : le PC charge son écoute pendant que la personne parle."""
+        for pc in self.ordre()[:1]:
+            try:
+                self.appeler(pc, "GET", "/etat?parle", delai=2)
+            except OSError:
+                self.quand = 0
+
+    def entendre(self, son):
+        """Le son de la phrase (16 kHz, 16 bits) → texte transcrit par un PC, bien plus juste que l'écoute du Pi. '' si aucun ne sait."""
+        for pc in self.ordre():
+            try:
+                h, _v = self.connexion(pc)
+                try:
+                    h.sock.settimeout(40)                   # un T420 met quelques secondes
+                    h.request("POST", "/ecouter", son[-60 * 32000:], {"Content-Type": "application/octet-stream", "Authorization": "Bearer " + pc["jeton"]})
+                    r = h.getresponse()
+                    d = json.loads(r.read(20000) or b"{}")
+                    if r.status == 200:
+                        return str(d.get("texte") or "")[:1000]
+                finally:
+                    h.close()
+            except (OSError, ValueError, http.client.HTTPException):
+                self.quand = 0
+        return ""
+
     # --- question ----------------------------------------------------------
     def demander(self, texte, stop=lambda: False):
         """Phrases de la réponse, une par une, dès qu'elles arrivent. Rien si aucun PC n'est disponible."""

@@ -34,6 +34,9 @@ def nettoyer(texte):
     """« gustavo mais un minuteur… » → « mets un minuteur… »"""
     t = re.sub(r"\s+", " ", texte.lower().replace("’", "'")).strip(" .?!,")
     t = re.sub(r"^.*\bgustav[eo]\b[ ,]*", "", t)
+    # L'écoute fine d'un PC écrit « 7h30 » et « 5 min » : comme si on l'avait dit en toutes lettres.
+    t = re.sub(r"\b(\d+) ?h(?:eures?)? ?(\d{2})?\b", lambda m: "%s heure%s%s" % (m[1], "" if m[1] == "1" else "s", " " + m[2] + (" minutes" if re.search(r"\b(?:minuteur|pause)\b", t) else "") if m[2] else ""), t)
+    t = re.sub(r"(?<=\d) ?(min|mn|sec|s)\b\.?", lambda m: " minutes" if m[1][0] == "m" else " secondes", t)
     for a, b in CONFUSIONS:
         t = re.sub(a, b, t)
     return t

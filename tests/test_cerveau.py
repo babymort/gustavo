@@ -7,7 +7,7 @@ CODE = "ABCD2345"
 class PC:
     """Un faux PC : même protocole que boitier.py d'OS XIII."""
     def __init__(self, nom, rang, phrases=(), menteur=False, **etat):
-        self.d = tempfile.mkdtemp(); c, k = self.d + "/c", self.d + "/k"; self.vus, self.phrases, self.etat, self.port = [], phrases, dict(nom=nom, pret=True, rang=rang, occupe=0, arret=False, modele="Rapide", **etat), 0
+        self.d = tempfile.mkdtemp(); c, k = self.d + "/c", self.d + "/k"; self.texte = ""; self.vus, self.phrases, self.etat, self.port = [], phrases, dict(nom=nom, pret=True, rang=rang, occupe=0, arret=False, modele="Rapide", **etat), 0
         subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "9", "-subj", "/CN=g", "-keyout", k, "-out", c], check=True, capture_output=True)
         self.fp = hashlib.sha256(ssl.PEM_cert_to_DER_cert(open(c).read())).hexdigest(); cle = hashlib.pbkdf2_hmac("sha256", CODE.encode(), b"GUSTAVE boitier", 200000).hex(); moi = self
         p = lambda *x: hmac.new(cle.encode(), "|".join(x).encode(), hashlib.sha256).hexdigest()
@@ -16,6 +16,7 @@ class PC:
             def rendre(self, code, b): self.send_response(code); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
             def do_GET(self): self.rendre(200, json.dumps(moi.etat).encode()) if self.headers["Authorization"] == "Bearer J" + nom else self.rendre(401, b"{}")
             def do_POST(self):
+                if self.path == "/ecouter": moi.son = self.rfile.read(int(self.headers["Content-Length"])); return self.rendre(200 if moi.texte else 503, json.dumps({"texte": moi.texte}).encode())
                 d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/lier":
                     if not hmac.compare_digest(d["preuve"], p("boitier", moi.fp, d["nonce"])): return self.rendre(403, b"{}")
@@ -65,6 +66,14 @@ class Gustave(unittest.TestCase):
         self.assertIn("Il est", g.repondre("quel air est il", lambda: "quelle heure est-il")); self.assertEqual(len(p.vus), n, "deuxième écoute avant de déranger un PC")
         p.eteindre(); g.cerveau.quand = 0; self.assertIn("aucun ordinateur", g.repondre("gustavo pourquoi le ciel est bleu")); p.allumer(); g.cerveau.quand = 0
         g.annule.set(); self.assertEqual(g.repondre("gustavo raconte moi une histoire"), "", "écran touché : il se tait")
+
+    def test_ecoute_fine(self):
+        g, p = monter(), PC("t420", 1, ["Voilà."]); g.cerveau.lier("127.0.0.1", p.port, CODE); son = b"\1\0" * 16000
+        p.texte = "Gustavo, mets un minuteur de 5 min."; self.assertEqual(g.repondre("mais un mineur de sein", son=son), "Minuteur de 5 minutes lancé."); self.assertEqual((p.son, p.vus), (son, []), "mieux entendu, il le fait seul")
+        p.texte = "Gustav O, range les rushes de mardi."; self.assertEqual(g.repondre("range les ruches de mardi", son=son), "Voilà."); self.assertEqual(p.vus, ["range les rushes de mardi"])
+        p.texte = "Que vaut le Sony FX3 à 12 800 ISO ?"; g.repondre("que vaut le sauna", son=son); self.assertEqual(p.vus[-1], p.texte, "chiffres et majuscules gardés pour le PC")
+        p.texte = ""; self.assertEqual(g.repondre("range les ruches de mardi", son=son), "Voilà."); self.assertEqual(p.vus[-1], "range les ruches de mardi", "écoute fine absente : on garde le texte du Pi")
+        p.son = None; g.repondre("quelle heure est-il", son=son); self.assertIsNone(p.son, "ce que le Pi comprend seul n'envoie aucun son")
 
     def test_web(self):
         g, p = monter(), PC("t420", 1); s = G.fabriquer_serveur(g, 0, "127.0.0.1"); threading.Thread(target=s.serve_forever, daemon=True).start(); u = "http://localhost:%d" % s.server_port

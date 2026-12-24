@@ -193,8 +193,9 @@ class Gustavo:
             self.bouche.jouer(*voix.note(f))
 
     # --- compréhension -----------------------------------------------------
-    def repondre(self, *textes, maintenant=None):
-        """Textes entendus, du plus sûr au moins sûr → phrase à dire ('' pour se taire)."""
+    def repondre(self, *textes, maintenant=None, son=b""):
+        """Textes entendus, du plus sûr au moins sûr → phrase à dire ('' pour se taire).
+        « son » : la phrase enregistrée. Si rien n'est compris, un PC l'écoute mieux, et Gustav0 réessaie avant de poser la question."""
         premier = entendu = None
         self.compris = True
         for x in textes:
@@ -204,6 +205,15 @@ class Gustavo:
                 self.noter(t, r, True)
                 return r
             premier, entendu = premier or r, entendu or t
+        fin = self.cerveau.entendre(son) if son and self.c["pcs"] and not self.annule.is_set() else ""
+        fin = re.sub(r"^.{0,40}?\bgustav\w*(?:[ -][oe0]\b)?[\s,.!?…]*", "", fin, flags=re.I | re.S)
+        if fin:
+            entendu = fin
+            self.montrer(texte=fin)
+            compris, r = self.comprendre(fin, maintenant)
+            if compris:
+                self.noter(fin, r, True)
+                return r
         r = self.demander_au_pc(entendu)                    # après tous les essais : une lampe mal entendue ne doit pas finir en question
         if r is not None:
             self.compris = True
@@ -219,7 +229,8 @@ class Gustavo:
     def demander_au_pc(self, texte):
         """Ce que ni Gustav0 ni la maison ne savent faire part vers Gustave, sur un PC. → phrase à dire, ou None.
         À la voix, chaque phrase est dite dès qu'elle arrive ; la dernière est rendue."""
-        t = commandes.nettoyer(texte or "")
+        t = (texte or "").strip()
+        t = commandes.nettoyer(t) if t.islower() else t     # l'écoute fine garde majuscules, chiffres et ponctuation : utiles au PC
         if len(t.split()) < 2 or not self.c["pcs"]:
             return None
         L, voix = [], self.en_voix
@@ -564,6 +575,8 @@ class Gustavo:
     def echange(self, blocs, touche=False):
         self.annule.clear()
         self.montrer(etat="ecoute", texte="")
+        if self.c["pcs"]:
+            threading.Thread(target=self.cerveau.prevenir, daemon=True).start()
         if touche:
             self.signal("ecoute")
         textes = self.oreille.ordre(blocs, lambda t: self.montrer(texte=t), lambda: not self.annule.is_set(), touche)
@@ -571,7 +584,7 @@ class Gustavo:
             self.montrer(etat="reflexion", texte=commandes.nettoyer(textes[0]))
             self.en_voix = True
             try:
-                r = self.repondre(*textes)
+                r = self.repondre(*textes, son=b"".join(self.oreille.son))
             finally:
                 self.en_voix = False
             if r and not self.annule.is_set():

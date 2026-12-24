@@ -87,6 +87,7 @@ class Oreille:
         self.r = self.vosk.KaldiRecognizer(self.m, TAUX)
         self.passe = collections.deque(maxlen=20)           # 2 s gardées pour le deuxième essai
         self.fin = None                                     # phrase déjà terminée au moment du réveil
+        self.son = []
 
     def _lire(self, bloc):
         """→ (texte de la phrase en cours, phrase terminée ?)"""
@@ -116,6 +117,7 @@ class Oreille:
         if touche:
             self.oublier()
         nomme, garde, n, dernier = touche, list(self.passe), 0, ""
+        self.son = garde                                    # la phrase entière, pour l'écoute fine d'un PC (cerveau.py)
         suite = lambda t: re.sub(r"^.*\bgustav[eo]\b ?", "", t)
         t, fini = self.fin or "", bool(self.fin)
         while True:
