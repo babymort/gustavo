@@ -18,7 +18,7 @@ toutes tous tout lumière lumières lampe lampes prise prises volet volets chauf
 son volume micro minuteur minuteurs minute minutes seconde secondes heure heures pour cent pourcent degrés rouge bleu vert blanc
 jaune orange rose violet salon cuisine chambre bureau entrée couloir garage jardin terrasse salle bain manger maison quelle quel
 est il est-il date jour jours sommes nous on aujourd'hui combien temps reste-t-il reste fait-il s'il te plaît merci tais-toi
-silence plus moins fort scène""".split()
+silence plus moins fort scène réveil réveille-moi réveille moi demain matin soir semaine quart midi minuit""".split()
 
 # Homophones que le petit modèle d'écoute confond en début d'ordre.
 CONFUSIONS = [(r"^(?:mais|mai|met|mes|mettre) (?=un|une|le|la|les|du|de)", "mets "),
@@ -82,6 +82,62 @@ def duree(t):
     return s
 
 
+def heure(t):
+    """« sept heures et demie », « 6 heures 45 », « midi », « huit heures du soir » → (h, m) ou None. t avec accents."""
+    m = re.search(r"\bmidi\b|\bminuit\b", t)
+    if m:
+        h, reste = (12 if m[0] == "midi" else 0), t[m.end():]
+        mn = re.match(r" " + _N, reste)
+    else:
+        m = re.search(r"\b" + _N + r"\s*(?:heures?|h)\b", t)
+        if not m:
+            return None
+        h, reste = nombre(m[1].split()), t[m.end():]
+        mn = re.match(r"\s*" + _N, reste)
+    minutes = 0
+    if re.match(r" et quart", reste):
+        minutes = 15
+    elif re.match(r" et demie?", reste):
+        minutes = 30
+    elif re.match(r" moins le quart", reste):
+        h, minutes = h - 1, 45
+    elif re.match(r" moins " + _N, reste):
+        h, minutes = h - 1, 60 - nombre(re.match(r" moins " + _N, reste)[1].split())
+    elif mn:
+        minutes = nombre(mn[1].split()) or 0
+    if re.search(r"\bdu soir\b|\bde l'après-midi\b|\bde l'après midi\b", t) and h < 12:
+        h += 12
+    return (h % 24, minutes) if 0 <= h <= 24 and 0 <= minutes < 60 else None
+
+
+def jours(t):
+    """Jours répétés d'un réveil, lundi = 0 ; liste vide = une seule fois."""
+    if "tous les jours" in t:
+        return list(range(7))
+    if "en semaine" in t or "la semaine" in t:
+        return [0, 1, 2, 3, 4]
+    if "week" in t:
+        return [5, 6]
+    return [i for i, j in enumerate(JOURS) if re.search(r"\b(?:tous les|chaque|les) %ss?\b" % j, t)]
+
+
+def dire_jours(L):
+    L = sorted(L)
+    return {(): "", tuple(range(7)): "tous les jours", (0, 1, 2, 3, 4): "en semaine", (5, 6): "le week-end"}.get(tuple(L)) \
+        or ("" if not L else "le " + ", le ".join(JOURS[i] for i in L))
+
+
+def dire_hm(h, m):
+    return "%s%s" % ({0: "minuit", 12: "midi"}.get(h, "%d heure%s" % (h, "s" if h > 1 else "")), " %d" % m if m else "")
+
+
+def nom_minuteur(t):
+    """« … dix minutes pour les pâtes », « minuteur pâtes de dix minutes » → « pâtes »"""
+    m = re.search(r"\bpour (?:le |la |les |l'|mes |mon |ma )?(.+)$", t) or re.search(r"\bminuteur (?!de |d'|à |une? |\d)([^\d]+?) (?:de|d')\b", t)
+    n = m[1].strip() if m else ""
+    return "" if not n or duree(n) or nombre(n.split()) is not None else n[:24]
+
+
 def dire_duree(s):
     s = int(round(s))
     h, m, s = s // 3600, s % 3600 // 60, s % 60
@@ -111,8 +167,17 @@ def comprendre(texte, d):
             return "minuteur_annuler", None
         if re.search(r"\b(?:combien|reste)\b", t):
             return "minuteur_reste", None
-        s = duree(brut)
-        return ("minuteur", s) if s else ("dire", "Un minuteur de combien de temps ?")
+        s = duree(re.sub(r"\bpour (?!\S*(?:%s)).*$" % "|".join(MOTS_NOMBRES), "", brut) or brut)
+        return ("minuteur", (s, nom_minuteur(brut))) if s else ("dire", "Un minuteur de combien de temps ?")
+    if re.search(r"\breveils?\b|\breveille[ -]moi\b", t):
+        if re.search(r"\b(?:annule|supprime|enleve|coupe|desactive|arrete)", t):
+            return "reveil_annuler", None
+        h = heure(brut)
+        if h:
+            return "reveil", (h, jours(t))
+        if re.search(r"\b(?:quelle?|quand|combien)\b", t):
+            return "reveil_quand", None
+        return "dire", "À quelle heure ?"
     if re.search(r"\bquelle heures?\b|\bheure est il\b|^l'heure$", t):
         return "dire", dire_heure(d)
     if re.search(r"\bquel jours?\b|\bquelle (?:est la )?date\b|\bon est le combien\b", t):

@@ -8,7 +8,15 @@ MODELES = sys.argv[1:3]; del sys.argv[1:]
 class HA(http.server.BaseHTTPRequestHandler):
     vus = []
     def log_message(self, *a): pass
-    def do_GET(self): self.repondre({})
+    ETATS = [dict(entity_id=i, state=s, attributes=a) for i, s, a in (("light.salon", "on", dict(friendly_name="Salon", brightness=128)), ("light.cuisine", "off", dict(friendly_name="Cuisine")), ("cover.volets", "open", dict(friendly_name="Volets")),
+        ("switch.cafe", "off", dict(friendly_name="Cafetière")), ("lock.porte", "locked", dict(friendly_name="Porte")), ("weather.maison", "partlycloudy", dict(temperature=3.6)), ("calendar.perso", "off", {}),
+        ("media_player.salon", "playing", dict(friendly_name="Enceinte", media_title="Titre", media_artist="Artiste", media_duration=200, media_position=10, volume_level=.4, entity_picture="/api/media_player_proxy/media_player.salon?token=x&cache=1")))]
+    def do_GET(self):
+        p = self.path.split("?")[0]; t = datetime.datetime.now().astimezone()
+        if p == "/api/states": return self.repondre(HA.ETATS)
+        if p.startswith("/api/calendars/"): return self.repondre([dict(summary="Repérage", start=dict(dateTime=(t + datetime.timedelta(days=1)).isoformat())), dict(summary="Férié", start=dict(date=(t.date() + datetime.timedelta(days=2)).isoformat()))])
+        if p.startswith("/api/media_player_proxy/"): self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", "3"); self.end_headers(); return self.wfile.write(b"png")
+        self.repondre({})
     def repondre(self, d, code=200):
         b = json.dumps(d).encode(); self.send_response(code); self.send_header("Content-Length", len(b)); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
@@ -19,6 +27,10 @@ class HA(http.server.BaseHTTPRequestHandler):
             return self.repondre({"access_token": "A", "refresh_token": "R", "expires_in": 1800})
         assert self.headers["Authorization"] == "Bearer A"
         if self.path == "/api/template": return self.repondre(["Salon", "Lampe Bureau", "Xyzkw"])
+        if "get_forecasts" in self.path:
+            n = datetime.datetime.now(datetime.timezone.utc); g = json.loads(t)["type"]
+            return self.repondre(dict(service_response={"weather.maison": dict(forecast=[dict(datetime=(n + datetime.timedelta(**{"hours" if g == "hourly" else "days": k})).isoformat(), condition="rainy", temperature=k, templow=k - 3, precipitation_probability=20) for k in range(24)])}))
+        if self.path.startswith("/api/services/"): HA.vus.append((self.path, json.loads(t))); return self.repondre([])
         t = json.loads(t)["text"]; HA.vus.append(t)
         ok = "salon" in t
         self.repondre({"conversation_id": "1", "response": {"response_type": "action_done" if ok else "error", "data": {} if ok else {"code": "no_intent_match"},
@@ -32,10 +44,10 @@ def monter(**c):
 class Texte(unittest.TestCase):
     def test_ordres(self):
         for t, a in {"gustavo quelle heure est-il": ("dire", "Il est 13 heures 5."), "quel jour sommes-nous": ("dire", "Nous sommes le mardi premier décembre."),
-                     "mais un minuteur de cinq minutes": ("minuteur", 300), "mets un minuteur de vingt-cinq minutes": ("minuteur", 1500), "minuteur une heure et demie": ("minuteur", 5400),
-                     "minuteur d'une heure et quart": ("minuteur", 4500), "minuteur de deux minutes trente": ("minuteur", 150), "minuteur de quatre-vingt-dix secondes": ("minuteur", 90),
-                     "minuteur une minute et demie": ("minuteur", 90), "minuteur d'une demi-heure": ("minuteur", 1800), "minuteur de trente secondes": ("minuteur", 30),
-                     "minuteur de deux minutes trente secondes": ("minuteur", 150), "minuteur de soixante et onze minutes": ("minuteur", 4260),
+                     "mais un minuteur de cinq minutes": ("minuteur", (300, "")), "mets un minuteur de vingt-cinq minutes": ("minuteur", (1500, "")), "minuteur une heure et demie": ("minuteur", (5400, "")),
+                     "minuteur d'une heure et quart": ("minuteur", (4500, "")), "minuteur de deux minutes trente": ("minuteur", (150, "")), "minuteur de quatre-vingt-dix secondes": ("minuteur", (90, "")),
+                     "minuteur une minute et demie": ("minuteur", (90, "")), "minuteur d'une demi-heure": ("minuteur", (1800, "")), "minuteur de trente secondes": ("minuteur", (30, "")),
+                     "minuteur de deux minutes trente secondes": ("minuteur", (150, "")), "minuteur de soixante et onze minutes": ("minuteur", (4260, "")),
                      "annule le minuteur": ("minuteur_annuler", None), "combien de temps reste-t-il au minuteur": ("minuteur_reste", None),
                      "mets un minuteur": ("dire", "Un minuteur de combien de temps ?"),
                      "baisse le son": ("volume_relatif", -15), "mets le volume à cinquante": ("volume", 50), "mets le son à trente pour cent": ("volume", 30), "monte le volume de dix": ("volume_relatif", 10),
@@ -58,7 +70,34 @@ class Maison(unittest.TestCase):
         g = monter(ha_rafraichir="R", ha_client="c"); g.maison.base = "http://127.0.0.1:9"; self.assertIn("joindre", g.repondre("allume le salon"))
     def test_minuteur(self):
         g = monter(); g.repondre("minuteur dix minutes"); g.repondre("minuteur cinq minutes"); self.assertIn("Il reste 5 minutes", g.repondre("combien reste-t-il au minuteur")); self.assertIn("2 minuteurs", g.repondre("annule les minuteurs"))
-        g.minuteurs = [(time.time() - 1, 60)]; g.dire = lambda t, h=0: setattr(g, "dit", t); self.assertTrue(g.sonner()); self.assertIn("une minute", g.dit); self.assertFalse(g.sonner())
+        g.minuteurs = [dict(id=9, fin=time.time() - 1, duree=60, nom="")]; g.dire = lambda t, h=0: setattr(g, "dit", t); self.assertTrue(g.sonner()); self.assertIn("une minute", g.dit); self.assertFalse(g.sonner())
+
+class Pages(unittest.TestCase):
+    def setUp(self): self.m = monter(ha_rafraichir="R", ha_client="c").maison
+    def test_lecture(self):
+        m = self.m; self.assertEqual([x["nom"] for x in m.page_maison()], ["Cuisine", "Salon", "Volets"]); self.assertEqual(m.page_maison()[1]["niveau"], 50); self.assertNotIn("lock.porte", [x["id"] for x in m.appareils()])
+        m.c["maison_choix"] = ["switch.cafe", "light.salon", "light.parti"]; self.assertEqual([x["id"] for x in m.page_maison()], ["switch.cafe", "light.salon"])
+        d = m.meteo(); self.assertEqual((d["degres"], d["dit"], len(d["heures"]), d["demain"]["dit"]), (4, "Éclaircies", 5, "Pluie")); a = m.agenda()["jours"]; self.assertEqual([x["evenements"][0]["nom"] for x in a], ["Repérage", "Férié"]); self.assertEqual(a[1]["evenements"][0]["heure"], "Journée")
+        u = m.musique(); self.assertEqual((u["titre"], u["joue"], u["volume"]), ("Titre", True, .4)); self.assertEqual(m.pochette(), ("image/png", b"png"))
+    def test_actions(self):
+        self.m.agir("light.salon", "toggle"); self.assertEqual(HA.vus[-1], ("/api/services/light/toggle", {"entity_id": ["light.salon"]}))
+        for i, a in (("lock.porte", "unlock"), ("light.salon", "unlock"), ("light.inconnue", "toggle"), ([], "toggle"), (["light.salon", "cover.volets"], "toggle")):
+            with self.assertRaises(ValueError): self.m.agir(i, a)
+
+class Reveils(unittest.TestCase):
+    def test_echeance(self):
+        g = monter(); t = datetime.datetime(2026, 12, 24, 20, 0).timestamp(); e = lambda h, j: datetime.datetime.fromtimestamp(g.echeance(dict(heure=h, jours=j), t)).strftime("%a %d %H:%M")
+        self.assertEqual([e("07:00", []), e("21:00", []), e("07:00", [0]), e("20:00", [3])], ["Fri 25 07:00", "Thu 24 21:00", "Mon 28 07:00", "Thu 31 20:00"])
+    def test_voix(self):
+        g = monter(); self.assertRegex(g.repondre("réveille-moi à sept heures en semaine"), "7 heures, en semaine"); self.assertRegex(g.repondre("à quelle heure est mon réveil"), "Prochain réveil .* à 7 heures"); self.assertIsNotNone(g.vue["reveil"])
+        self.assertIn("annulé", g.repondre("annule le réveil")); self.assertIsNone(g.vue["reveil"]); self.assertIn("Aucun", g.repondre("annule le réveil"))
+        self.assertRegex(g.repondre("minuteur de dix minutes pour les pâtes"), "pâtes de 10 minutes"); g.changer_minuteur(1, 60); self.assertEqual(g.minuteurs[0]["duree"], 660); g.changer_minuteur(1); self.assertEqual(g.vue["minuteurs"], [])
+    def test_sonne(self):
+        g = monter(); g.reveil(7, 0, []); g.reveil(7, 0, [0, 1, 2, 3, 4, 5, 6]); L = g.c["reveils"]; self.assertEqual(len(L), 2)
+        g.c.enregistrer(reveils=[dict(x, prochain=time.time() - 1) for x in L]); th = threading.Thread(target=g.reveiller); th.start(); time.sleep(.2); self.assertEqual(g.vue["etat"], "reveil"); g.arreter_reveil(repeter=True); th.join(5); self.assertEqual(g.vue["etat"], "veille")
+        self.assertEqual(sorted((bool(x["jours"]), x["actif"]) for x in g.c["reveils"]), [(False, False), (False, True), (True, True)]); self.assertAlmostEqual(g.prochain()["prochain"], time.time() + 540, delta=61); self.assertFalse(g.reveiller())
+        # Réveil unique manqué appareil éteint : oublié ; manqué de peu : sonne.
+        for retard, actif in ((3600, False), (60, True)): g.c.enregistrer(reveils=[dict(id="a", heure="07:00", jours=[], actif=True, prochain=time.time() - retard)]); g.programmer(debut=True); self.assertEqual(g.c["reveils"][0]["actif"], actif); self.assertEqual(g.prochain() is not None and g.prochain()["prochain"] < time.time(), actif)
 
 class Serveur(unittest.TestCase):
     def setUp(self):
@@ -70,7 +109,7 @@ class Serveur(unittest.TestCase):
         try: return urllib.request.build_opener(Non).open(r, timeout=5)
         except urllib.error.HTTPError as x: return x
     def test_acces(self):
-        for u, d in (("/flux", None), ("/api/reglages", None), ("/maison/relier", None), ("/maison/retour?code=x", None), ("/api/ordre", {"texte": "x"}), ("/api/toucher", {}), ("/api/reglages", {"volume": 1})):
+        for u, d in (("/flux", None), ("/api/reglages", None), ("/maison/relier", None), ("/maison/retour?code=x", None), ("/api/ordre", {"texte": "x"}), ("/api/toucher", {}), ("/api/maison", None), ("/pochette", None), ("/api/maison/agir", {}), ("/api/minuteur", {"duree": 9}), ("/api/reveil", {"reveils": []}), ("/api/reglages", {"volume": 1})):
             self.assertEqual(self.appel(u, d).status, 401, u)
         self.assertEqual(self.appel("/api/entrer", {"mdp": "faux"}).status, 403)
         r = self.appel("/api/entrer", {"mdp": "motdepasse1"}); self.assertEqual(r.status, 200); k = r.headers["Set-Cookie"].split(";")[0]
@@ -95,6 +134,13 @@ class Serveur(unittest.TestCase):
         d = json.load(self.appel("/api/appareil", hote="127.0.0.1")); self.assertTrue(0 < d["memoire"] < 100 and d["version"])
         G.DONNEES = tempfile.mkdtemp(); self.assertEqual(self.appel("/api/demande", {"action": "eteindre"}, hote="127.0.0.1").status, 200); self.assertEqual(os.listdir(G.DONNEES + "/demandes"), ["eteindre"])
         self.assertEqual(self.appel("/api/demande", {"action": "../x"}, hote="127.0.0.1").status, 404); self.assertEqual(self.appel("/api/demande", {"action": "eteindre"}).status, 401)
+    def test_pages(self):
+        a = lambda u, d=None: self.appel(u, d, hote="127.0.0.1"); self.assertEqual(json.load(a("/api/meteo"))["etat"], "pas_reliee"); self.g.c.enregistrer(ha_rafraichir="R", ha_client="c")
+        for u in ("/api/meteo", "/api/maison", "/api/agenda", "/api/musique", "/api/appareils"): self.assertEqual(json.load(a(u))["etat"], "ok", u)
+        self.assertEqual(a("/pochette").read(), b"png"); self.assertEqual(a("/api/maison/agir", {"ids": ["light.salon"], "action": "toggle"}).status, 200); self.assertEqual(a("/api/maison/agir", {"ids": ["lock.porte"], "action": "unlock"}).status, 400)
+        self.assertEqual(a("/api/minuteur", {"duree": 60, "nom": "thé"}).status, 200); self.assertEqual(a("/api/minuteur", {"duree": "x"}).status, 400)
+        self.assertEqual(len(json.load(a("/api/reveil", {"reveils": [{"heure": "07:30", "jours": [0, 6], "actif": True}]}))["reveils"]), 1); self.assertEqual(a("/api/reveil", {"reveils": [{"heure": "99:99", "jours": [], "actif": True}]}).status, 400)
+        self.g.maison.base = "http://127.0.0.1:9"; self.g.maison._cache.clear(); self.g.maison._jeton = None; self.assertEqual(json.load(a("/api/maison"))["etat"], "injoignable")
     def test_mdp(self):
         k = lambda m: self.appel("/api/entrer", {"mdp": m}); c = k("motdepasse1").headers["Set-Cookie"].split(";")[0]
         self.assertEqual(self.appel("/api/mdp", {"ancien": "faux", "nouveau": "nouveaumot12"}, Cookie=c).status, 403); self.assertEqual(self.appel("/api/mdp", {"ancien": "motdepasse1", "nouveau": "court"}, Cookie=c).status, 403)
@@ -123,10 +169,10 @@ class Voix(unittest.TestCase):
         return L
     def test_ordres(self):
         bon = 0; E = {"Gustavo, allume le salon.": "allumée", "Gustavo, quelle heure est-il ?": "Il est", "Gustavo, mets un minuteur de cinq minutes.": "5 minutes lancé", "Gustavo, éteins le salon.": "allumée",
-             "Gustave, allume le salon.": "allumée", "Gustave, quelle heure est-il ?": "Il est", "Gustave, mets un minuteur de dix minutes.": "10 minutes lancé", "Gustavo, annule le minuteur.": "annulé", "Gustavo, quel jour sommes-nous ?": "Nous sommes", "Gustavo, baisse le son.": "Volume", "Gustavo, mets un minuteur de vingt-cinq minutes.": "25 minutes lancé"}
+             "Gustave, allume le salon.": "allumée", "Gustave, quelle heure est-il ?": "Il est", "Gustave, mets un minuteur de dix minutes.": "10 minutes lancé", "Gustavo, annule le minuteur.": "annulé", "Gustavo, réveille-moi à sept heures trente.": "7 heures 30", "Gustavo, mets un minuteur de dix minutes pour les pâtes.": "10 minutes lancé", "Gustavo, quel jour sommes-nous ?": "Nous sommes", "Gustavo, baisse le son.": "Volume", "Gustavo, mets un minuteur de vingt-cinq minutes.": "25 minutes lancé"}
         for p, a in E.items():
             t = time.time(); r = self.parler(p); ok = len(r) == 1 and a in r[0]; bon += ok; print(" ", "ok " if ok else "NON", p, r, "%.1fs" % (time.time() - t))
-        self.assertGreaterEqual(bon, 10)
+        self.assertGreaterEqual(bon, 12)
     def test_pause(self): self.assertIn("allumée", " ".join(self.parler("Gustavo.", "Allume le salon.")))
     def test_pas_de_reveil(self):
         r = self.parler("Bonjour, comment vas-tu aujourd'hui ?", "On a juste acheté du pain ce matin.", "Il fait beau, on devrait sortir avec Auguste et les enfants.", "Le tournage commence à neuf heures en régie.", "Elle est juste à la cave, mets le couvert.", "Le buste est arrivé, allume la télé."); self.assertEqual(r, [])

@@ -136,6 +136,25 @@ class Oreille:
             garde.append(b)
             t, fini = self._lire(b)
 
+    def entendre(self, blocs, secondes):
+        """Texte entendu pendant ce temps (pour arrêter un réveil à la voix)."""
+        self.oublier()
+        t = ""
+        while True:                                         # blocs enregistrés pendant la sonnerie : arrivent d'un coup, à jeter
+            debut = time.monotonic()
+            if next(blocs, None) is None:
+                return t
+            if time.monotonic() - debut > .04:
+                break
+        for _ in range(int(secondes * 10)):
+            b = next(blocs, None)
+            if b is None:
+                break
+            x, fini = self._lire(b)
+            if fini:
+                t += " " + x
+        return (t + " " + json.loads(self.r.FinalResult())["text"]).strip()
+
     def _deuxieme(self, son, premier):
         """Essai paresseux avec le vocabulaire de la maison : calculé seulement si le premier texte n'a pas été compris."""
         def essai():
@@ -170,12 +189,12 @@ class Bouche:
         e = np.sqrt((b ** 2).mean(1))
         return [round(float(x), 2) for x in np.clip(e / max(1.0, np.percentile(e, 95)), 0, 1)]
 
-    def jouer(self, a, taux):
+    def jouer(self, a, taux, volume=None):
         carte = choisir(self.c["enceinte"], cartes("aplay"))
         if not carte or self.coupee.is_set():
             return False
         # Volume réglé ici : il marche pareil sur toutes les enceintes. Courbe au carré, plus naturelle à l'oreille.
-        a = (a * (self.c["volume"] / 100) ** 2).astype(np.int16)
+        a = (a * ((self.c["volume"] if volume is None else volume) / 100) ** 2).astype(np.int16)
         with self.verrou:
             self.p = subprocess.Popen(["aplay", "-q", "-D", "sysdefault:CARD=" + carte, "-f", "S16_LE", "-r", str(taux),
                                        "-c", "1", "-t", "raw"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)

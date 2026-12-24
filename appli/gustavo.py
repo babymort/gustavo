@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Gustav0, le boîtier : écoute, comprend, répond, et sert l'écran et la page de réglages."""
+import copy
 import datetime
 import hashlib
 import hmac
@@ -41,10 +42,10 @@ ID = os.path.basename(os.path.dirname(ICI))[:7]             # début du commit, 
 class Config(dict):
     DEFAUT = dict(micro="", enceinte="", volume=70, vitesse=100, avatar="visitor", cadran="geant", couleur="origine", expressivite=100,
                   maj_auto=True, maj_canal="main", nuit_debut="22:30", nuit_fin="07:00", ha_rafraichir="", ha_client="",
-                  mdp_sel="", mdp="")
+                  mdp_sel="", mdp="", maison_choix=[], reveils=[], reveil_lumiere="", retour=60)
 
     def __init__(self, fichier):
-        super().__init__(self.DEFAUT)
+        super().__init__(copy.deepcopy(self.DEFAUT))
         self.f, self.verrou = fichier, threading.Lock()
         try:
             with open(fichier, encoding="utf8") as f:
@@ -71,18 +72,21 @@ class Gustavo:
     def __init__(self, config, maison, oreille=None, bouche=None, micro=None):
         self.c, self.maison, self.oreille, self.bouche, self.micro = config, maison, oreille, bouche, micro
         self.abonnes, self.verrou = set(), threading.Lock()
-        self.minuteurs = []                                 # [(fin, durée)]
+        self.minuteurs = []                                 # [dict(id, fin, duree, nom)], le plus proche d'abord
+        self.sonnerie = None                                # réveil en train de sonner
+        self.n = 0
         self.vue = dict(etat="veille", texte="", muet=False, micro=True, maison=maison.reliee, minuteurs=[],
                         humeur="warm", version=ID, pret=False)
         self.pret = False
         self.regler()
+        self.programmer(debut=True)
         self.reveille = threading.Event()                   # écran touché
         self.annule = threading.Event()
 
     def regler(self):
         """Reporte sur l'écran les réglages qui le concernent."""
         self.montrer(nuit=[self.c["nuit_debut"], self.c["nuit_fin"]], cadran=self.c["cadran"],
-                     avatar={k: self.c[k] for k in ("avatar", "couleur", "expressivite")})
+                     retour=self.c["retour"], avatar={k: self.c[k] for k in ("avatar", "couleur", "expressivite")})
 
     # --- écran -------------------------------------------------------------
     def montrer(self, **plus):
@@ -162,15 +166,29 @@ class Gustavo:
         if action == "dire":
             return v
         if action == "minuteur":
-            self.minuteurs = sorted(self.minuteurs + [(time.time() + v, v)])
-            self.montrer(minuteurs=[f for f, _ in self.minuteurs])
-            return "Minuteur de %s lancé." % commandes.dire_duree(v)
+            self.minuteur(*v)
+            return "Minuteur %sde %s lancé." % (v[1] + " " if v[1] else "", commandes.dire_duree(v[0]))
         if action == "minuteur_annuler":
             n, self.minuteurs = len(self.minuteurs), []
             self.montrer(minuteurs=[])
             return "Minuteur annulé." if n == 1 else "%d minuteurs annulés." % n if n else "Aucun minuteur en cours."
         if action == "minuteur_reste":
-            return "Il reste %s." % commandes.dire_duree(max(1, self.minuteurs[0][0] - time.time())) if self.minuteurs else "Aucun minuteur en cours."
+            return "Il reste %s." % commandes.dire_duree(max(1, self.minuteurs[0]["fin"] - time.time())) if self.minuteurs else "Aucun minuteur en cours."
+        if action == "reveil":
+            (h, m), jours = v
+            p = self.reveil(h, m, jours)
+            quand = commandes.dire_jours(jours) or {0: "aujourd'hui", 1: "demain"}[(datetime.datetime.fromtimestamp(p).date() - datetime.date.today()).days]
+            return "Réveil à %s, %s." % (commandes.dire_hm(h, m), quand)
+        if action == "reveil_quand":
+            p = self.prochain()
+            return "Prochain réveil %s à %s." % (self.dire_jour(p), commandes.dire_hm(*map(int, p["heure"].split(":")))) if p else "Aucun réveil prévu."
+        if action == "reveil_annuler":
+            p = self.prochain()
+            if not p:
+                return "Aucun réveil prévu."
+            self.c.enregistrer(reveils=[dict(x, actif=False) if x["id"] == p["id"] else x for x in self.c["reveils"]])
+            self.programmer()
+            return "Réveil de %s annulé." % commandes.dire_hm(*map(int, p["heure"].split(":")))
         if action in ("volume", "volume_relatif"):
             self.c.enregistrer(volume=max(0, min(100, v + (self.c["volume"] if action == "volume_relatif" else 0))))
             return "Volume à %d." % self.c["volume"]
@@ -182,8 +200,116 @@ class Gustavo:
     def couper_micro(self, oui):
         self.montrer(muet=bool(oui))
 
+    # --- minuteurs et réveils ----------------------------------------------
+    def minuteur(self, duree, nom=""):
+        self.n += 1
+        self.minuteurs = sorted(self.minuteurs + [dict(id=self.n, fin=time.time() + duree, duree=duree, nom=nom)], key=lambda x: x["fin"])
+        self.montrer(minuteurs=list(self.minuteurs))
+
+    def changer_minuteur(self, i, plus=0):
+        """plus = secondes ajoutées ; 0 = supprimer."""
+        self.minuteurs = sorted((dict(x, fin=x["fin"] + plus, duree=x["duree"] + plus) if x["id"] == i else x
+                                 for x in self.minuteurs if plus or x["id"] != i), key=lambda x: x["fin"])
+        self.montrer(minuteurs=list(self.minuteurs))
+
+    @staticmethod
+    def echeance(x, apres):
+        """Prochaine sonnerie d'un réveil, en heure locale (changements d'heure compris)."""
+        h, m = map(int, x["heure"].split(":"))
+        d = datetime.datetime.fromtimestamp(apres)
+        for n in range(9):
+            t = (d + datetime.timedelta(days=n)).replace(hour=h, minute=m, second=0, microsecond=0)
+            if t.timestamp() > apres and (not x["jours"] or t.weekday() in x["jours"]):
+                return t.timestamp()
+
+    def programmer(self, debut=False):
+        """Recalcule les échéances. Au démarrage, un réveil manqué de moins de 10 minutes sonne quand même."""
+        t = time.time()
+        L = []
+        for x in self.c["reveils"]:
+            x = dict(x)
+            if debut and x["actif"] and x.get("prochain") and x["prochain"] < t - 600 and not x["jours"]:
+                x["actif"] = False
+            if not (debut and x.get("prochain") and t - 600 <= x["prochain"] <= t):
+                x["prochain"] = self.echeance(x, t) if x["actif"] else None
+            L.append(x)
+        if L != self.c["reveils"]:
+            self.c.enregistrer(reveils=L)
+        p = self.prochain()
+        self.montrer(reveil=dict(quand=p["prochain"], heure=p["heure"]) if p else None)
+
+    def prochain(self):
+        return min((x for x in self.c["reveils"] if x["actif"] and x.get("prochain")), key=lambda x: x["prochain"], default=None)
+
+    @staticmethod
+    def dire_jour(x):
+        d = datetime.date.fromtimestamp(x["prochain"])
+        n = (d - datetime.date.today()).days
+        return {0: "aujourd'hui", 1: "demain"}.get(n, commandes.JOURS[d.weekday()])
+
+    def reveil(self, h, m, jours):
+        """Ajoute un réveil, ou réactive le même. → échéance"""
+        x = dict(id=secrets.token_hex(4), heure="%02d:%02d" % (h, m), jours=sorted(jours), actif=True)
+        self.c.enregistrer(reveils=[y for y in self.c["reveils"] if (y["heure"], y["jours"]) != (x["heure"], x["jours"])] + [x])
+        self.programmer()
+        return next(y["prochain"] for y in self.c["reveils"] if y["id"] == x["id"])
+
+    def arreter_reveil(self, repeter=False):
+        """Bouton de l'écran ou voix. Répéter : il sonnera de nouveau dans 9 minutes."""
+        s, self.sonnerie = self.sonnerie, None
+        self.annule.set()
+        if self.bouche:
+            self.bouche.couper()
+        if s and repeter:
+            t = datetime.datetime.fromtimestamp(time.time() + 540)
+            self.reveil(t.hour, t.minute, [])
+
+    def reveiller(self, blocs=None):
+        """Fait sonner un réveil arrivé à échéance, de plus en plus fort, 10 minutes au plus. → vrai si ça a sonné"""
+        x = self.prochain()
+        if not x or x["prochain"] > time.time():
+            return False
+        self.c.enregistrer(reveils=[dict(y, actif=bool(y["jours"])) if y["id"] == x["id"] else y for y in self.c["reveils"]])
+        self.programmer()
+        self.annule.clear()
+        self.sonnerie = x
+        self.montrer(etat="reveil", texte=x["heure"])
+        fin, n = time.monotonic() + 600, 0
+        while self.sonnerie and time.monotonic() < fin:
+            if self.bouche:
+                import voix
+                self.bouche.coupee.clear()
+                # Jamais muet, même si le volume est à zéro : un réveil doit réveiller.
+                self.bouche.jouer(*voix.note([523, 659, 784, 1047, 784, 659] * 2, .16), volume=min(100, max(35, self.c["volume"]) * min(1, .4 + n * .1)))
+            n += 1
+            if not self.sonnerie:
+                break
+            if blocs and self.oreille:
+                t = self.oreille.entendre(blocs, 2.5)
+                if re.search(r"\b(?:stop|arrête|arrêter|gustav[eo]|merci|debout|réveillé)\b", t):
+                    self.arreter_reveil()
+                elif re.search(r"\b(?:encore|minutes?|plus tard|répète)\b", t):
+                    self.arreter_reveil(repeter=True)
+            else:
+                self.annule.wait(2.5)
+        self.sonnerie = None
+        self.montrer(etat="veille", texte="")
+        return True
+
+    def aube(self):
+        """Lumière qui monte pendant les 10 minutes avant le réveil."""
+        x, i = self.prochain(), self.c["reveil_lumiere"]
+        reste = x["prochain"] - time.time() if x else 9999
+        if i and self.maison.reliee and 0 < reste <= 600:
+            try:
+                self.maison.agir(i, "turn_on", brightness_pct=max(1, round(100 * (1 - reste / 600))))
+            except (Injoignable, ValueError):
+                pass
+
     def toucher(self):
         """Écran touché : interrompt Gustav0 s'il parle, sinon lui donne la parole."""
+        if self.sonnerie:
+            return
         if self.vue["etat"] == "veille":
             if self.vue["muet"]:
                 self.couper_micro(False)
@@ -196,17 +322,19 @@ class Gustavo:
     # --- boucle ------------------------------------------------------------
     def sonner(self):
         """Annonce les minuteurs finis. → vrai si Gustav0 a parlé."""
-        finis = [d for f, d in self.minuteurs if f <= time.time()]
+        finis = [x for x in self.minuteurs if x["fin"] <= time.time()]
         if not finis:
             return False
-        self.minuteurs = [x for x in self.minuteurs if x[0] > time.time()]
-        self.montrer(etat="parole", texte="C'est l'heure", minuteurs=[f for f, _ in self.minuteurs])
+        self.minuteurs = [x for x in self.minuteurs if x["fin"] > time.time()]
+        x = finis[0]
+        dit = "Le minuteur %s est terminé." % x["nom"] if x["nom"] else "Ton minuteur de %s est terminé." % commandes.dire_duree(x["duree"])
+        self.montrer(etat="parole", texte="C'est l'heure", minuteurs=list(self.minuteurs))
         self.annule.clear()
         for _ in range(3):
             if self.annule.is_set():
                 break
             self.bip(784, 988, 1175)
-            self.dire("Ton minuteur de %s est terminé." % commandes.dire_duree(finis[0]), "delighted")
+            self.dire(dit, "delighted")
         self.montrer(etat="veille", texte="")
         return True
 
@@ -233,7 +361,7 @@ class Gustavo:
                 continue
             touche = self.reveille.is_set()
             self.reveille.clear()
-            if self.sonner():
+            if self.reveiller(blocs) or self.sonner():
                 parle = True
             elif touche or not self.vue["muet"] and self.oreille.reveil(b):
                 self.echange(blocs, touche)
@@ -245,11 +373,15 @@ class Gustavo:
                 frais = time.monotonic() + .4
 
     def sans_micro(self):
-        """Les minuteurs sonnent même sans micro."""
+        """Minuteurs et réveils sonnent même sans micro. Prépare aussi la lumière du matin."""
+        n = 0
         while True:
             time.sleep(.5)
+            n += 1
+            if n % 40 == 0:
+                self.aube()
             if not self.vue["micro"]:
-                self.sonner()
+                self.reveiller() or self.sonner()
 
     def noms_maison(self):
         while True:
@@ -351,20 +483,37 @@ def fabriquer_serveur(g, port=80, adresse=""):
             if u.path == "/":
                 return self.fichier("ecran.html" if self.ecran() else "reglages.html")
             if u.path in ("/SpaceGrotesk.ttf", "/Urbanist-200.woff2", "/PlexMono-500.woff2", "/Pixelify-500.woff2", "/icone.svg",
-                          "/avatar.js", "/visage.js", "/visi.js", "/cadrans.js", "/demarrage.js"):
+                          "/avatar.js", "/pages.js", "/visage.js", "/visi.js", "/cadrans.js", "/demarrage.js"):
                 return self.fichier(u.path[1:])
             if u.path == "/api/sante" and self.ecran():
-                return self.rendre(200, {"pret": g.pret, "id": ID, "occupe": g.vue["etat"] != "veille" or bool(g.minuteurs)})
+                return self.rendre(200, {"pret": g.pret, "id": ID, "occupe": g.vue["etat"] != "veille" or bool(g.minuteurs)
+                                         or (g.prochain() or {"prochain": 9e12})["prochain"] - time.time() < 900})
             if not self.connecte():
                 return self.rendre(401, {"erreur": "mot de passe"})
             if u.path == "/api/appareil":
                 return self.rendre(200, appareil())
             if u.path == "/flux":
                 return self.flux()
+            if u.path in ("/api/maison", "/api/meteo", "/api/agenda", "/api/musique", "/api/appareils"):
+                if not g.maison.reliee:
+                    return self.rendre(200, {"etat": "pas_reliee"})
+                try:
+                    f = {"/api/maison": g.maison.page_maison, "/api/meteo": g.maison.meteo, "/api/agenda": g.maison.agenda,
+                         "/api/musique": g.maison.musique, "/api/appareils": g.maison.appareils}[u.path]
+                    return self.rendre(200, {"etat": "ok", "contenu": f()})
+                except (Injoignable, ValueError, KeyError, TypeError):
+                    return self.rendre(200, {"etat": "injoignable"})
+            if u.path == "/pochette":
+                try:
+                    genre, b = g.maison.pochette()
+                    return self.rendre(200, b, genre)
+                except (Injoignable, ValueError):
+                    return self.rendre(404, {"erreur": "introuvable"})
             if u.path == "/api/reglages":
                 import voix
                 return self.rendre(200, dict({k: g.c[k] for k in ("micro", "enceinte", "volume", "vitesse", "nuit_debut", "nuit_fin",
-                                                                   "avatar", "couleur", "expressivite", "cadran", "maj_auto", "maj_canal")},
+                                                                   "avatar", "couleur", "expressivite", "cadran", "maj_auto", "maj_canal", "maison_choix",
+                                                                   "reveils", "reveil_lumiere", "retour")},
                                              micros=voix.cartes("arecord"), enceintes=voix.cartes("aplay"),
                                              maison=g.maison.reliee, maison_prete=g.maison.repond(), muet=g.vue["muet"]))
             if u.path == "/maison/relier":
@@ -441,13 +590,42 @@ def fabriquer_serveur(g, port=80, adresse=""):
                 D = os.path.join(DONNEES, "demandes")
                 os.makedirs(D, exist_ok=True)
                 open(os.path.join(D, d["action"]), "w").close()
+            elif self.path == "/api/maison/agir":
+                try:
+                    plus = {"volume_level": max(0.0, min(1.0, float(d["volume"])))} if d.get("action") == "volume_set" else {}
+                    g.maison.agir(d.get("ids") or [], str(d.get("action")), **plus)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    return self.rendre(400, {"erreur": "action refusée"})
+                except Injoignable:
+                    return self.rendre(502, {"erreur": "La maison ne répond pas"})
+            elif self.path == "/api/minuteur":
+                try:
+                    if "duree" in d:
+                        g.minuteur(max(5, min(86400, int(d["duree"]))), str(d.get("nom", ""))[:24].strip())
+                    else:
+                        g.changer_minuteur(int(d["id"]), max(0, min(3600, int(d.get("plus", 0)))))
+                except (ValueError, KeyError, TypeError):
+                    return self.rendre(400, {"erreur": "minuteur refusé"})
+            elif self.path == "/api/reveil":
+                if d.get("action") in ("arreter", "repeter"):
+                    g.arreter_reveil(d["action"] == "repeter")
+                else:
+                    try:
+                        L = [dict(id=re.sub(r"\W", "", str(x.get("id") or ""))[:16] or secrets.token_hex(4), actif=bool(x["actif"]),
+                                  heure=datetime.time.fromisoformat(x["heure"]).strftime("%H:%M"),
+                                  jours=sorted({int(j) for j in x["jours"] if 0 <= int(j) <= 6})) for x in d["reveils"][:20]]
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        return self.rendre(400, {"erreur": "réveil refusé"})
+                    g.c.enregistrer(reveils=L)
+                    g.programmer()
+                    return self.rendre(200, {"reveils": g.c["reveils"]})
             elif self.path == "/api/maison/delier":
                 g.maison.delier()
                 g.montrer(maison=False)
             elif self.path == "/api/reglages":
                 try:
                     plus = {k: str(d[k])[:80] for k in ("micro", "enceinte") if k in d}
-                    for k, bas, haut in (("volume", 0, 100), ("vitesse", 70, 140), ("expressivite", 0, 100)):
+                    for k, bas, haut in (("volume", 0, 100), ("retour", 0, 600), ("vitesse", 70, 140), ("expressivite", 0, 100)):
                         if k in d:
                             plus[k] = max(bas, min(haut, int(d[k])))
                     for k, L in (("avatar", AVATARS), ("cadran", CADRANS), ("couleur", COULEURS), ("maj_canal", ("main", "beta")), ("maj_auto", (True, False))):
@@ -456,6 +634,12 @@ def fabriquer_serveur(g, port=80, adresse=""):
                     for k in ("nuit_debut", "nuit_fin"):
                         if k in d:
                             plus[k] = datetime.time.fromisoformat(d[k]).strftime("%H:%M")
+                    if "maison_choix" in d:
+                        plus["maison_choix"] = [str(x)[:120] for x in list(d["maison_choix"])[:24]]
+                    if "reveil_lumiere" in d:
+                        if d["reveil_lumiere"] and not re.fullmatch(r"light\.\w+", str(d["reveil_lumiere"])):
+                            raise ValueError
+                        plus["reveil_lumiere"] = str(d["reveil_lumiere"])
                 except (ValueError, TypeError):
                     return self.rendre(400, {"erreur": "réglage refusé"})
                 g.c.enregistrer(**plus)

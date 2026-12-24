@@ -30,6 +30,8 @@ body.nuit{--texte:#8a6a4a;--second:#6f5a45;--ambre:#a8794c}
 #avis{position:fixed;left:24px;bottom:16px;height:56px;right:96px;display:flex;align-items:center;font-size:max(15px,calc(var(--u)*2.3));color:var(--second)}
 .reveille #avis{visibility:hidden}
 .clair:not(.nuit):not(.reveille):not(.endormi) #micro,.clair:not(.nuit):not(.reveille):not(.endormi) #avis{color:#3d2f20}.endormi #micro{visibility:hidden}
+.ailleurs #avis{visibility:hidden}.averti:not(.ailleurs) #puces{opacity:0;pointer-events:none}.sonne .oeil{opacity:0!important}.sonne #avis,.sonne #micro{visibility:hidden}.ailleurs:not(.reveille) .oeil{opacity:0}
+.clair.ailleurs #micro{color:var(--second)!important}
 </style></head><body class="endormi">
 <div id="scene">
   <div class="centre"><i></i><i></i></div>
@@ -37,12 +39,13 @@ body.nuit{--texte:#8a6a4a;--second:#6f5a45;--ambre:#a8794c}
 </div>
 <div id="avis"></div>
 <button id="micro" aria-label="Couper le micro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="barre" d="M3 3l18 18"/></svg></button>
-<script src="/cadrans.js"></script><script src="/demarrage.js"></script><script src="/visi.js"></script><script src="/visage.js"></script><script src="/avatar.js"></script>
+<script src="/cadrans.js"></script><script src="/pages.js"></script><script src="/demarrage.js"></script><script src="/visi.js"></script><script src="/visage.js"></script><script src="/avatar.js"></script>
 <script>
 const $ = i => document.getElementById(i), B = document.body.classList, deux = n => String(n).padStart(2, "0");
 const poster = (u, d = {}) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
 const mettre = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 let vue = { etat: "veille", minuteurs: [], nuit: ["22:30", "07:00"], micro: true, maison: true }, relie = false;
+const pages = creerPages($("scene"), poster);
 let avatar, depart, cadran, nomCadran, fini = false, reveil = null;
 const souvenir = { lire: () => { try { return sessionStorage.eveille; } catch { return "1"; } }, noter: () => { try { sessionStorage.eveille = "1"; } catch {} } };
 if (souvenir.lire()) { fini = true; B.remove("endormi"); } else { reveil = dormir($("scene")); setTimeout(eveiller, 90000); }
@@ -52,7 +55,7 @@ let etatVu = "veille";
 function poserCadran() {
   if (cadran && nomCadran === vue.cadran) { cadran.marche(vue.etat === "veille" && fini); return; }
   if (cadran) cadran.retirer();
-  nomCadran = vue.cadran; cadran = creerCadran($("scene"), nomCadran); cadran.marche(fini && vue.etat === "veille");
+  nomCadran = vue.cadran; cadran = creerCadran(pages.horloge, nomCadran); cadran.marche(fini && vue.etat === "veille");
   $("scene").classList.toggle("sans-points", !cadran.points); B.toggle("clair", ["fin", "pixel"].includes(nomCadran)); battreUneFois();
 }
 
@@ -60,8 +63,8 @@ function reste(s) { s = Math.max(0, Math.ceil(s)); const h = s / 3600 | 0; retur
 function battreUneFois() {
   const d = new Date(), t = deux(d.getHours()) + ":" + deux(d.getMinutes()), [a, b] = vue.nuit;
   mettre($("petite"), t);
-  if (cadran) cadran.battre(d, vue.minuteurs.map(f => reste(f - d / 1000)).join("   "));
-  B.toggle("nuit", vue.etat === "veille" && (a < b ? t >= a && t < b : a !== b && (t >= a || t < b)));
+  if (cadran) cadran.battre(d, vue.minuteurs.slice(0, 3).map(x => (x.nom ? x.nom + " " : "") + reste(x.fin - d / 1000)).join("  ·  "));
+  B.toggle("nuit", vue.etat === "veille" && !pages.ici && (a < b ? t >= a && t < b : a !== b && (t >= a || t < b)));
 }
 function battre() { battreUneFois(); setTimeout(battre, 1000 - Date.now() % 1000 + 5); }
 function afficher(v) {
@@ -71,11 +74,11 @@ function afficher(v) {
   else if (cle !== depart) return location.reload();
   const memeCadran = v.cadran === nomCadran;
   const change = v.etat !== etatVu; etatVu = v.etat; vue = v;
-  B.toggle("reveille", v.etat !== "veille"); B.toggle("muet", v.muet);
+  const parle = !["veille", "reveil"].includes(v.etat); B.toggle("reveille", parle); pages.etat(v); B.toggle("muet", v.muet);
   $("micro").setAttribute("aria-label", v.muet ? "Rallumer le micro" : "Couper le micro");
-  if (change) avatar.etat(v.etat, v.humeur);
+  if (change) avatar.etat(parle ? v.etat : "veille", v.humeur);
   if (v.bouche) avatar.parler(v.bouche);
-  if (v.etat !== "veille") {
+  if (parle) {
     mettre($("paroles"), v.texte || (v.etat === "ecoute" ? "Je t'écoute" : ""));
     $("paroles").className = (v.texte.length > 70 ? "long " : "") + (v.etat === "parole" ? "" : "entendu");
   }
@@ -84,12 +87,14 @@ function afficher(v) {
   avis();
 }
 function avis() {
-  mettre($("avis"), !relie || !vue.pret ? (reveil ? "" : "Gustav0 se prépare") : vue.muet ? "Micro coupé" : !vue.micro ? "Branche un micro USB" : !vue.maison ? "Pour relier la maison, ouvre gustavo.local sur ton téléphone" : "");
+  mettre($("avis"), !relie || !vue.pret ? (reveil ? "" : "Gustav0 se prépare") : vue.muet ? "Micro coupé" : !vue.micro ? "Branche un micro USB" : !vue.maison ? "Pour relier la maison, ouvre gustavo.local sur ton téléphone" : vue.reveil && vue.reveil.quand - Date.now() / 1000 < 57600 ? "Réveil à " + vue.reveil.heure.replace(/^0/, "").replace(":", " h ").replace(" 00", "") : "");
+  B.toggle("averti", !!$("avis").textContent);
 }
 const flux = new EventSource("/flux");
 flux.onmessage = e => { relie = true; afficher(JSON.parse(e.data)); };
 flux.onerror = () => { relie = false; avis(); if (flux.readyState === 2) setTimeout(() => location.reload(), 3000); };
-$("scene").onclick = () => poster("/api/toucher");
+/* Toucher l'horloge, ou l'avatar quand il parle. Les autres pages ont leurs propres boutons. */
+$("scene").onclick = e => { if (B.contains("reveille") || pages.horloge.contains(e.target)) poster("/api/toucher"); };
 $("micro").onclick = () => poster("/api/micro", { muet: !vue.muet });
 document.fonts.load('500 40px "Space Grotesk"').then(() => { battre(); if (avatar) avatar.placer(); });
 </script></body></html>
