@@ -39,17 +39,24 @@ body.nuit{--texte:#8a6a4a;--second:#6f5a45;--ambre:#a8794c}
 </div>
 <div id="avis"></div>
 <button id="micro" aria-label="Couper le micro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="barre" d="M3 3l18 18"/></svg></button>
-<script src="/cadrans.js"></script><script src="/pages.js"></script><script src="/demarrage.js"></script><script src="/visi.js"></script><script src="/visage.js"></script><script src="/avatar.js"></script>
+<script src="/cadrans.js"></script><script src="/pages.js"></script><script src="/plateau.js"></script><script src="/demarrage.js"></script><script src="/visi.js"></script><script src="/visage.js"></script><script src="/avatar.js"></script>
 <script>
 const $ = i => document.getElementById(i), B = document.body.classList, deux = n => String(n).padStart(2, "0");
 const poster = (u, d = {}) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
 const mettre = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 let vue = { etat: "veille", minuteurs: [], nuit: ["22:30", "07:00"], micro: true, maison: true }, relie = false;
-const pages = creerPages($("scene"), poster);
+const pages = creerPages($("scene"), poster), plateau = creerPlateau($("scene"), poster);
 let avatar, depart, cadran, nomCadran, fini = false, reveil = null;
 const souvenir = { lire: () => { try { return sessionStorage.eveille; } catch { return "1"; } }, noter: () => { try { sessionStorage.eveille = "1"; } catch {} } };
 if (souvenir.lire()) { fini = true; B.remove("endormi"); } else { reveil = dormir($("scene")); setTimeout(eveiller, 90000); }
 function eveiller() { if (!reveil) return; const r = reveil; reveil = null; souvenir.noter(); r.reveiller(cadran).then(() => { fini = true; poserCadran(); avis(); }); }
+/* Au repos, les deux points de l'horloge clignent de temps en temps, comme des yeux. Jamais la nuit. */
+function cligner() {
+  setTimeout(cligner, 9000 + Math.random() * 16000);
+  if (!cadran || vue.etat !== "veille" || pages.ici || vue.plateau || nuit() || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const deux = Math.random() < .3 ? 2 : 1; if (avatar && avatar.cligner) avatar.cligner(); else for (const o of cadran.yeux || []) o.animate([{ scale: "1 1" }, { scale: "1 .12", offset: .45 }, { scale: "1 1" }], { duration: 190, iterations: deux, easing: "ease-in-out" });
+}
+setTimeout(cligner, 12000);
 let etatVu = "veille";
 /* Change de cadran sans recharger la page. */
 function poserCadran() {
@@ -78,7 +85,7 @@ function afficher(v) {
   if (!avatar) { depart = cle; vue = v; poserCadran(); avatar = creerAvatar($("scene"), cadran.points || [...document.querySelectorAll(".centre i")], v.avatar); }
   else if (cle !== depart) return location.reload();
   const change = v.etat !== etatVu; etatVu = v.etat; vue = v;
-  const parle = !["veille", "reveil"].includes(v.etat); B.toggle("reveille", parle); pages.etat(v); B.toggle("muet", v.muet);
+  const parle = !["veille", "reveil"].includes(v.etat); B.toggle("reveille", parle); pages.etat(v); plateau(v); B.toggle("muet", v.muet);
   $("micro").setAttribute("aria-label", v.muet ? "Rallumer le micro" : "Couper le micro");
   if (change) avatar.etat(parle ? v.etat : "veille", v.humeur);
   if (v.bouche) avatar.parler(v.bouche);
@@ -99,7 +106,7 @@ const flux = new EventSource("/flux");
 flux.onmessage = e => { relie = true; afficher(JSON.parse(e.data)); };
 flux.onerror = () => { relie = false; avis(); if (flux.readyState === 2) setTimeout(() => location.reload(), 3000); };
 /* Toucher l'horloge, ou l'avatar quand il parle. Les autres pages ont leurs propres boutons. */
-$("scene").onclick = e => { if (B.contains("reveille") || pages.horloge.contains(e.target)) poster("/api/toucher"); };
+$("scene").onclick = e => { if (vue.plateau && !B.contains("reveille")) return; if (B.contains("reveille") || pages.horloge.contains(e.target)) poster("/api/toucher"); };
 $("micro").onclick = () => poster("/api/micro", { muet: !vue.muet });
 document.fonts.load('500 40px "Space Grotesk"').then(() => { battre(); if (avatar) avatar.placer(); });
 </script></body></html>

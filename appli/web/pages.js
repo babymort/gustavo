@@ -66,9 +66,9 @@ function creerPages(scene, poster) {
     4: d => {
       if (!d.length) return [vide("Aucune lumière trouvée. Choisis les appareils à montrer depuis gustavo.local")];
       const L = d.filter(x => x.genre === "light"), n = L.filter(x => x.actif).length;
-      const dit = x => x.genre === "cover" ? (x.actif ? "Ouvert" : "Fermé") : x.genre === "scene" || x.genre === "script" ? "Lancer" : x.actif ? (x.niveau && x.niveau < 100 ? x.niveau + " %" : "Allumé") : "Éteint";
-      const tuile = x => { const lancer = x.genre === "scene" || x.genre === "script", b = H("button", { className: "tuile" + (x.actif && !lancer ? " on" : ""), ariaPressed: String(x.actif) }, H("b", { textContent: x.nom }), H("span", { textContent: dit(x) }));
-        b.onclick = async () => { if (!lancer) { x.actif = !x.actif; x.niveau = null; b.className = "tuile" + (x.actif ? " on" : ""); b.lastChild.textContent = dit(x); } lu[4] = ""; await poster("/api/maison/agir", { ids: [x.id], action: lancer ? "turn_on" : "toggle" }); setTimeout(lire, 1200); }; return b; };
+      const dit = x => x.genre === "cover" ? (x.actif ? "Ouvert" : "Fermé") : ["scene", "script", "routine"].includes(x.genre) ? "Lancer" : x.actif ? (x.niveau && x.niveau < 100 ? x.niveau + " %" : "Allumé") : "Éteint";
+      const tuile = x => { const lancer = ["scene", "script", "routine"].includes(x.genre), b = H("button", { className: "tuile" + (x.actif && !lancer ? " on" : ""), ariaPressed: String(x.actif) }, H("b", { textContent: x.nom }), H("span", { textContent: dit(x) }));
+        b.onclick = async () => { if (!lancer) { x.actif = !x.actif; x.niveau = null; b.className = "tuile" + (x.actif ? " on" : ""); b.lastChild.textContent = dit(x); } lu[4] = ""; if (lancer) { b.lastChild.textContent = "C'est parti"; } if (x.genre === "routine") await poster("/api/routine", { id: x.id }); else await poster("/api/maison/agir", { ids: [x.id], action: lancer ? "turn_on" : "toggle" }); setTimeout(lire, 1200); }; return b; };
       return [H("div", { className: "tete" }, H("h2", { textContent: !L.length ? "Appareils" : n === 0 ? "Tout est éteint" : n === 1 ? "Une lumière allumée" : n + " lumières allumées" }), n ? bouton("Tout éteindre", async () => { await poster("/api/maison/agir", { ids: L.map(x => x.id), action: "turn_off" }); setTimeout(lire, 600); }) : null), H("div", { className: "tuiles" }, ...d.map(tuile))];
     },
     5: d => {

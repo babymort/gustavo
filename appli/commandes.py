@@ -18,7 +18,7 @@ toutes tous tout lumière lumières lampe lampes prise prises volet volets chauf
 son volume micro minuteur minuteurs minute minutes seconde secondes heure heures pour cent pourcent degrés rouge bleu vert blanc
 jaune orange rose violet salon cuisine chambre bureau entrée couloir garage jardin terrasse salle bain manger maison quelle quel
 est il est-il date jour jours sommes nous on aujourd'hui combien temps reste-t-il reste fait-il s'il te plaît merci tais-toi
-silence plus moins fort scène réveil réveille-moi réveille moi demain matin soir semaine quart midi minuit""".split()
+silence plus moins fort liste courses ajoute note notes lis pause mode tournage fin scène réveil réveille-moi réveille moi demain matin soir semaine quart midi minuit""".split()
 
 # Homophones que le petit modèle d'écoute confond en début d'ordre.
 CONFUSIONS = [(r"^(?:mais|mai|met|mes|mettre) (?=un|une|le|la|les|du|de)", "mets "),
@@ -156,12 +156,49 @@ def dire_date(d):
     return "Nous sommes le %s %s %s." % (JOURS[d.weekday()], "premier" if d.day == 1 else d.day, MOIS[d.month - 1])
 
 
+def articles(t):
+    """« du lait et des œufs » → ["lait", "œufs"]"""
+    L = [re.sub(r"^(?:du |des |de la |de l'|de |d'|le |la |les |l'|un |une )", "", x.strip()) for x in re.split(r",| et ", t)]
+    return [x[:60] for x in L if x]
+
+
+def listes(brut):
+    """Courses et notes. brut garde ses accents."""
+    m = re.fullmatch(r"(?:ajoute|rajoute|mets|note) (.+?) (?:à|a|sur|dans) (?:la |ma |les )?(?:liste(?: de| des)? courses?|liste|courses)", brut)
+    if m:
+        return "courses_ajouter", articles(m[1])
+    m = re.fullmatch(r"(?:enlève|retire|supprime|raye|barre) (.+?) (?:de|à|a|sur|dans) (?:la |ma |les )?(?:liste(?: de| des)? courses?|liste|courses)", brut)
+    if m:
+        return "courses_oter", articles(m[1])
+    if re.search(r"\bliste\b|\bcourses\b", brut):
+        if re.match(r"(?:vide|efface|supprime)\b", brut):
+            return "courses_vider", None
+        if re.match(r"(?:qu'est|que|quoi|lis|dis|donne|il y a quoi|c'est quoi|la liste)", brut):
+            return "courses_lire", None
+    if re.fullmatch(r"(?:lis|dis|donne|relis)(?: moi)? (?:mes|les) notes", brut):
+        return "notes_lire", None
+    m = re.fullmatch(r"(?:note|prends? (?:en )?note|prends? une note)(?: que| de| qu'| d')? ?(.+)", brut)
+    if m:
+        return "note", m[1][:300]
+    return None
+
+
 def comprendre(texte, d):
     """Texte nettoyé → (action, valeur) ou None si ce n'est pas pour Gustav0 seul. d = maintenant."""
     t = sans_accents(texte).replace("-", " ")
     brut = texte.replace("-", " ")
     if re.fullmatch(r"(?:stop|arrete(?: toi)?|tais toi|silence|chut|laisse tomber|rien|merci)(?: gustav[eo])?", t):
         return "silence", None
+    if re.fullmatch(r"(?:on reprend|reprise|(?:fin|arrete|termine|stop)(?: de)?(?: la)? pause|(?:fin|quitte|arrete|termine)(?: du| le)?(?: mode)? (?:tournage|plateau|regie))", t):
+        return "plateau_fin", None
+    m = re.fullmatch(r"(?:mode pause|(?:lance |fais |on fait )?(?:une |la )?pause)(?: (?:de |d')?(.+))?", brut)
+    if m and t != "pause" and (not m[1] or duree(m[1])):        # « pause » tout court, c'est la musique
+        return "pause", duree(m[1]) if m[1] else 900
+    if re.fullmatch(r"(?:passe en |lance (?:le )?|active (?:le )?)?mode (?:tournage|plateau|regie)", t):
+        return "tournage", None
+    a = listes(brut)
+    if a:
+        return a
     if re.search(r"\bminuteurs?\b|\bcompte a rebours\b", t):
         if re.search(r"\b(?:arrete|annule|stop|coupe|supprime|enleve)", t):
             return "minuteur_annuler", None
@@ -182,6 +219,8 @@ def comprendre(texte, d):
         return "dire", dire_heure(d)
     if re.search(r"\bquel jours?\b|\bquelle (?:est la )?date\b|\bon est le combien\b", t):
         return "dire", dire_date(d)
+    if re.match(r"(?:le )?(?:son|volume) a ", t):
+        t, brut = "mets " + t, "mets " + brut
     # « baisse le son de la télé » est pour la maison, « baisse le son » pour Gustav0.
     m = re.fullmatch(r"(monte|augmente|baisse|diminue|mets|regle) (?:un peu )?(?:le )?(?:son|volume)(?: (?:a|de) (.+?)(?: ?(?:%|pourcent|pour cent))?)?", t)
     if m:

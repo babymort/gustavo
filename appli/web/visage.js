@@ -34,7 +34,7 @@ function creerVisage(scene, points) {
       const [px, py] = G.P[i], c = i ? 1 : -1;
       const x = px + (G.cx + c * G.e + p.x * G.r - px) * v, y = py + (G.cy + p.y * G.r * 1.6 - py) * v;
       const k = G.d / G.r * (1 - v) + v;
-      o.style.transform = `translate(${x - G.r / 2}px,${y - G.r / 2}px) scale(${k * p.l},${k * p.h * (v > .5 ? Math.max(.07, ferme) : 1)})`;
+      o.style.transform = `translate(${x - G.r / 2}px,${y - G.r / 2}px) scale(${k * p.l},${k * p.h * Math.max(v > .5 ? .07 : .12, ferme)})`;
     });
     const l = G.u * .11 * p.b, ouvert = p.o * G.u * .085, s = p.s * G.u * .035;
     trait.setAttribute("d", `M${-l} ${-s / 2} Q0 ${s - ouvert * .7} ${l} ${-s / 2} Q0 ${s + ouvert * 1.7} ${-l} ${-s / 2}Z`);
@@ -50,13 +50,13 @@ function creerVisage(scene, points) {
     const i = env ? Math.max(0, (t - debut) / 50) : 0;
     if (env && i >= env.length) env = null;
     p.o += ((env ? env[Math.floor(i)] : 0) - p.o) * (1 - Math.exp(-dt * 28));
-    if (nom !== "veille" && !calme) {
+    if (!calme) {
       if (clin > 0) clin = Math.max(0, clin - dt / .16);
-      else if ((prochain -= dt * 1000) < 0) { clin = 1; prochain = 2200 + Math.random() * 3800; }
+      else if (nom !== "veille" && (prochain -= dt * 1000) < 0) { clin = 1; prochain = 2200 + Math.random() * 3800; }
     } else clin = 0;
     dessiner(t);
     // Horloge posée : plus rien ne bouge, on arrête de dessiner pour laisser le processeur à la voix.
-    marche = nom === "veille" && reste < .002 && p.o < .01 ? 0 : requestAnimationFrame(image);
+    marche = nom === "veille" && reste < .002 && p.o < .01 && !clin ? 0 : requestAnimationFrame(image);
   }
   const lancer = () => { if (!marche) { avant = performance.now(); marche = requestAnimationFrame(image); } };
 
@@ -64,6 +64,7 @@ function creerVisage(scene, points) {
   return {
     placer,
     etat(n) { nom = HUMEURS[n] ? n : "ecoute"; but = HUMEURS[nom]; if (nom !== "parole") env = null; lancer(); },
+    cligner() { if (nom === "veille") { clin = 1; lancer(); } },
     parler(e) { env = e; debut = performance.now() + 60; lancer(); },
   };
 }

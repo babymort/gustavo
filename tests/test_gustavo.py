@@ -84,6 +84,24 @@ class Pages(unittest.TestCase):
         for i, a in (("lock.porte", "unlock"), ("light.salon", "unlock"), ("light.inconnue", "toggle"), ([], "toggle"), (["light.salon", "cover.volets"], "toggle")):
             with self.assertRaises(ValueError): self.m.agir(i, a)
 
+class Quotidien(unittest.TestCase):
+    def test_listes(self):
+        g = monter(); d = g.repondre
+        self.assertEqual(d("ajoute du lait et des œufs à la liste de courses"), "C'est noté : lait et œufs."); self.assertEqual(d("ajoute du lait sur la liste"), "C'est déjà sur la liste."); self.assertEqual(d("mets six yaourts dans les courses"), "C'est noté : six yaourts.")
+        self.assertEqual(d("qu'est-ce qu'il y a sur la liste de courses"), "Sur la liste : lait, œufs et six yaourts."); self.assertEqual(d("enlève le lait de la liste"), "C'est retiré."); self.assertEqual(g.c["courses"], ["œufs", "six yaourts"]); d("vide la liste de courses"); self.assertEqual(g.c["courses"], [])
+        self.assertEqual(d("note que le disque deux est plein"), "C'est noté."); self.assertEqual(g.c["notes"][0]["texte"], "le disque deux est plein"); self.assertIn("disque deux", d("lis mes notes"))
+        self.assertIsNone(C.comprendre("mets la lumière du salon à dix pour cent", D)); self.assertIsNone(C.comprendre("pause", D)); self.assertIsNone(C.comprendre("mets en pause la télé", D))
+    def test_routines(self):
+        g = monter(ha_rafraichir="R", ha_client="c"); g.repondre("bonne nuit"); self.assertIn("éteins toutes les lumières", HA.vus); g.c["routines"][0]["ordres"] = ["allume le salon", "volume à trente"]; self.assertEqual(g.repondre("bonne nuit"), "Bonne nuit."); self.assertEqual(g.c["volume"], 30)
+        g.c.enregistrer(routines=[dict(id="a", nom="Départ", ordres=["réveille-moi à huit heures", "départ"], reponse="")]); r = g.repondre("lance la routine départ"); self.assertEqual(g.vue["reveil"]["heure"], "08:00"); self.assertTrue(r)
+        g = monter(routines=[dict(id="a", nom="Test", ordres=["volume à vingt", "allume le salon"], reponse="ok")]); self.assertEqual(g.repondre("test"), "C'est fait, sauf : allume le salon."); self.assertEqual(g.c["volume"], 20)
+    def test_plateau(self):
+        g = monter(); self.assertEqual(g.repondre("pause de dix minutes"), "Pause de 10 minutes."); self.assertEqual(g.vue["plateau"]["duree"], 600); g.regie("plus"); self.assertEqual(g.vue["plateau"]["duree"], 900); g.repondre("on reprend"); self.assertIsNone(g.vue["plateau"])
+        g.repondre("mode pause"); self.assertEqual(g.vue["plateau"]["duree"], 900); g.montrer(plateau=dict(mode="pause", fin=time.time() - 1, duree=60)); self.assertTrue(g.sonner()); self.assertIsNone(g.vue["plateau"])
+        g.minuteurs = [dict(id=1, fin=time.time() - 1, duree=60, nom="")]; g.reveil(7, 0, [0, 1, 2, 3, 4, 5, 6]); g.c.enregistrer(reveils=[dict(g.c["reveils"][0], prochain=time.time() - 900)]); g.regie("rouge"); self.assertTrue(g.vue["muet"]); self.assertFalse(g.sonner()); self.assertFalse(g.reveiller())
+        a = g.vue["plateau"]["depuis"]; g.regie("rouge"); self.assertEqual(g.vue["plateau"]["depuis"], a); g.regie("fin"); self.assertFalse(g.vue["muet"]); self.assertGreater(g.prochain()["prochain"], time.time()); self.assertTrue(g.sonner())
+        with self.assertRaises(ValueError): g.regie("bleu")
+
 class Reveils(unittest.TestCase):
     def test_echeance(self):
         g = monter(); t = datetime.datetime(2026, 12, 24, 20, 0).timestamp(); e = lambda h, j: datetime.datetime.fromtimestamp(g.echeance(dict(heure=h, jours=j), t)).strftime("%a %d %H:%M")
@@ -109,7 +127,7 @@ class Serveur(unittest.TestCase):
         try: return urllib.request.build_opener(Non).open(r, timeout=5)
         except urllib.error.HTTPError as x: return x
     def test_acces(self):
-        for u, d in (("/flux", None), ("/api/reglages", None), ("/maison/relier", None), ("/maison/retour?code=x", None), ("/api/ordre", {"texte": "x"}), ("/api/toucher", {}), ("/api/maison", None), ("/pochette", None), ("/api/journal", None), ("/api/sauvegarde", None), ("/api/diagnostic", None), ("/api/niveau", None), ("/api/restaurer", {}), ("/api/maison/agir", {}), ("/api/minuteur", {"duree": 9}), ("/api/reveil", {"reveils": []}), ("/api/reglages", {"volume": 1})):
+        for u, d in (("/flux", None), ("/api/reglages", None), ("/maison/relier", None), ("/maison/retour?code=x", None), ("/api/ordre", {"texte": "x"}), ("/api/toucher", {}), ("/api/maison", None), ("/pochette", None), ("/api/journal", None), ("/api/sauvegarde", None), ("/api/diagnostic", None), ("/api/niveau", None), ("/api/restaurer", {}), ("/api/regie", {"ordre": "rouge"}), ("/api/routine", {"id": "nuit"}), ("/api/maison/agir", {}), ("/api/minuteur", {"duree": 9}), ("/api/reveil", {"reveils": []}), ("/api/reglages", {"volume": 1})):
             self.assertEqual(self.appel(u, d).status, 401, u)
         self.assertEqual(self.appel("/api/entrer", {"mdp": "faux"}).status, 403)
         r = self.appel("/api/entrer", {"mdp": "motdepasse1"}); self.assertEqual(r.status, 200); k = r.headers["Set-Cookie"].split(";")[0]
@@ -150,6 +168,12 @@ class Serveur(unittest.TestCase):
         a("/api/ordre", {"texte": "quelle heure est-il"}); a("/api/ordre", {"texte": "xyz abc"}); j = json.load(a("/api/journal"))["demandes"]; self.assertEqual([x["compris"] for x in j], [False, True])
         d = a("/api/diagnostic").read().decode(); self.assertIn("Version", d); self.assertNotIn("SECRET", d); self.assertNotIn("xyz", d); self.assertNotIn(g.c["mdp"], d)
         self.assertEqual(a("/gustavo.webmanifest").headers["Content-Type"], "application/manifest+json"); self.assertEqual(a("/api/niveau").status, 200)
+    def test_regie(self):
+        a = lambda u, d=None, h="gustavo.local": self.appel(u, d, hote=h); self.assertEqual(a("/regie/rouge?cle=").status, 401); k = json.load(a("/api/reglages", h="127.0.0.1"))["regie_cle"]
+        self.assertEqual(a("/regie/rouge?cle=x").status, 401); self.assertEqual(a("/regie/rouge?cle=" + k).status, 200); self.assertEqual(self.g.vue["plateau"]["tally"], "rouge"); self.assertEqual(a("/regie/zzz?cle=" + k).status, 400); self.assertEqual(a("/regie/pause?minutes=5&cle=" + k).status, 200); self.assertEqual(self.g.vue["plateau"]["duree"], 300)
+        self.assertEqual(a("/regie/pause?minutes=nan&cle=" + k).status, 400); a("/regie/fin?cle=" + k); a("/api/regie", {"ordre": "nouvelle_cle"}, "127.0.0.1"); self.assertEqual(a("/regie/rouge?cle=" + k).status, 401); self.assertNotIn(self.g.c["regie_cle"], a("/api/sauvegarde", h="127.0.0.1").read().decode() + a("/api/diagnostic", h="127.0.0.1").read().decode())
+        self.assertEqual(json.load(a("/api/routine", {"id": "nuit"}, "127.0.0.1"))["reponse"][:9], "La maison"); self.assertEqual(a("/api/routine", {"id": "x"}, "127.0.0.1").status, 404)
+        for d in ({"routines": [{}]}, {"notes": [3]}, {"courses": 4}): self.assertEqual(a("/api/reglages", d, "127.0.0.1").status, 400, d)
     def test_infos(self):
         g = monter(ha_rafraichir="R", ha_client="c", blocs=["meteo", "agenda"]); d = g.lire_infos(); self.assertEqual(d["meteo"], "4°, éclaircies"); self.assertRegex(d["agenda"], "^Repérage à .* demain$")
     def test_mdp(self):
@@ -180,10 +204,10 @@ class Voix(unittest.TestCase):
         return L
     def test_ordres(self):
         bon = 0; E = {"Gustavo, allume le salon.": "allumée", "Gustavo, quelle heure est-il ?": "Il est", "Gustavo, mets un minuteur de cinq minutes.": "5 minutes lancé", "Gustavo, éteins le salon.": "allumée",
-             "Gustave, allume le salon.": "allumée", "Gustave, quelle heure est-il ?": "Il est", "Gustave, mets un minuteur de dix minutes.": "10 minutes lancé", "Gustavo, annule le minuteur.": "annulé", "Gustavo, réveille-moi à sept heures trente.": "7 heures 30", "Gustavo, mets un minuteur de dix minutes pour les pâtes.": "10 minutes lancé", "Gustavo, quel jour sommes-nous ?": "Nous sommes", "Gustavo, baisse le son.": "Volume", "Gustavo, mets un minuteur de vingt-cinq minutes.": "25 minutes lancé"}
+             "Gustave, allume le salon.": "allumée", "Gustave, quelle heure est-il ?": "Il est", "Gustave, mets un minuteur de dix minutes.": "10 minutes lancé", "Gustavo, annule le minuteur.": "annulé", "Gustavo, ajoute du lait à la liste de courses.": "lait", "Gustavo, mode pause.": "15 minutes", "Gustavo, réveille-moi à sept heures trente.": "7 heures 30", "Gustavo, mets un minuteur de dix minutes pour les pâtes.": "10 minutes lancé", "Gustavo, quel jour sommes-nous ?": "Nous sommes", "Gustavo, baisse le son.": "Volume", "Gustavo, mets un minuteur de vingt-cinq minutes.": "25 minutes lancé"}
         for p, a in E.items():
             t = time.time(); r = self.parler(p); ok = len(r) == 1 and a in r[0]; bon += ok; print(" ", "ok " if ok else "NON", p, r, "%.1fs" % (time.time() - t))
-        self.assertGreaterEqual(bon, 12)
+        self.assertGreaterEqual(bon, 14)
     def test_pause(self): self.assertIn("allumée", " ".join(self.parler("Gustavo.", "Allume le salon.")))
     def test_pas_de_reveil(self):
         r = self.parler("Bonjour, comment vas-tu aujourd'hui ?", "On a juste acheté du pain ce matin.", "Il fait beau, on devrait sortir avec Auguste et les enfants.", "Le tournage commence à neuf heures en régie.", "Elle est juste à la cave, mets le couvert.", "Le buste est arrivé, allume la télé."); self.assertEqual(r, [])

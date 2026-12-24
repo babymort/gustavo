@@ -47,6 +47,7 @@ function creerCadran(boite, nom) {
   }[nom] + '<div class="d"></div><div class="t"></div></div>';
   boite.prepend(e);
   const $ = s => e.querySelector(s), mettre = (x, t) => { if (x.textContent !== t) x.textContent = t; }, deux = n => String(n).padStart(2, "0");
+  const svg0 = $("svg"); if (nom === "minimaliste") [...svg0.querySelectorAll("path")].slice(1).forEach(x => { x.style.transformBox = "fill-box"; x.style.transformOrigin = "center"; });
   const H = $(".h"), svg = nom === "aiguilles" && $("svg"), G = svg ? [...svg.querySelectorAll("path")].slice(-3) : [];
   const zone = nom === "regie" && (H.innerHTML = "<span></span><b></b>", [H.firstChild, H.lastChild]);
   let tourne = 0;
@@ -54,6 +55,7 @@ function creerCadran(boite, nom) {
   function image() { const d = new Date(); mettre(zone[0], [d.getHours(), d.getMinutes(), d.getSeconds()].map(deux).join(":")); mettre(zone[1], ":" + deux(d.getMilliseconds() / 40 | 0)); }
   return {
     element: e, points: nom === "geant" ? [...$(".pts").children] : null,
+    yeux: nom === "geant" ? [...$(".pts").children] : nom === "minimaliste" ? [...svg0.querySelectorAll("path")].slice(1) : [],
     battre(d, minuteurs = "") {
       const h = deux(d.getHours()), m = deux(d.getMinutes()), s = d.getSeconds();
       if (nom === "geant") { mettre(H.children[0], h); mettre(H.children[2], m); }

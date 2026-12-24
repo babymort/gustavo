@@ -213,9 +213,12 @@ class Bouche:
 
 
 def note(frequences, duree=.09, taux=22050):
-    """Petit signal sonore doux."""
-    L = []
-    for f in frequences:
-        t = np.arange(int(taux * duree)) / taux
-        L.append(np.sin(2 * np.pi * f * t) * np.minimum(1, np.minimum(t, duree - t) / .015))
-    return (np.concatenate(L) * 9000).astype(np.int16), taux
+    """Le timbre de Gustav0 : une lame de bois frappée doucement. Chaque note résonne sous la suivante."""
+    pas, queue = int(taux * duree), int(taux * .5)
+    a = np.zeros(pas * len(frequences) + queue)
+    t = np.arange(queue) / taux
+    for i, f in enumerate(frequences):
+        if f:
+            a[i * pas:i * pas + queue] += (np.sin(2 * np.pi * f * t) * np.exp(-t * 9) + .22 * np.sin(2 * np.pi * 4 * f * t) * np.exp(-t * 38)) \
+                * np.minimum(1, t / .004) * np.minimum(1, (queue - np.arange(queue)) / 600)
+    return (a / max(1, np.abs(a).max()) * 11000).astype(np.int16), taux

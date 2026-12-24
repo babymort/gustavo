@@ -33,7 +33,11 @@ BLOCS = ("date", "meteo", "agenda", "minuteur", "reveil")   # ce qui accompagne 
 PAGES = ("minuteurs", "meteo", "agenda", "maison", "musique")
 # Réglages montrés sur la page web et mis dans la sauvegarde : jamais le mot de passe ni la liaison de la maison.
 REGLABLES = ("micro", "enceinte", "volume", "vitesse", "nuit_debut", "nuit_fin", "avatar", "couleur", "expressivite", "cadran", "cadran_nuit",
-             "teinte", "blocs", "pages", "retour", "maj_auto", "maj_canal", "maison_choix", "reveils", "reveil_lumiere")
+             "teinte", "blocs", "pages", "retour", "maj_auto", "maj_canal", "maison_choix", "reveils", "reveil_lumiere",
+             "routines", "courses", "notes")
+# Signaux de Gustav0. Le sien monte comme son nom : Gus-ta-v0.
+SONS = dict(nom=(523, 0, 659, 988), ecoute=(784, 1175), fin=(988, 784, 1175), reprise=(659, 784, 988, 1319))
+TALLY = ("rouge", "vert", "eteint")
 
 
 def lire(*chemin):
@@ -52,7 +56,9 @@ class Config(dict):
     DEFAUT = dict(micro="", enceinte="", volume=70, vitesse=100, avatar="visitor", cadran="geant", couleur="origine", expressivite=100,
                   maj_auto=True, maj_canal="main", nuit_debut="22:30", nuit_fin="07:00", ha_rafraichir="", ha_client="",
                   mdp_sel="", mdp="", maison_choix=[], reveils=[], reveil_lumiere="", retour=60,
-                  cadran_nuit="", teinte="ambre", blocs=["date", "minuteur", "reveil"], pages=list(PAGES))
+                  cadran_nuit="", teinte="ambre", blocs=["date", "minuteur", "reveil"], pages=list(PAGES),
+                  routines=[dict(id="nuit", nom="Bonne nuit", ordres=["éteins toutes les lumières"], reponse="Bonne nuit.")],
+                  courses=[], notes=[], regie_cle="")
 
     def __init__(self, fichier):
         super().__init__(copy.deepcopy(self.DEFAUT))
@@ -103,6 +109,20 @@ def valider(d):
                                     jours=sorted({int(j) for j in x["jours"] if 0 <= int(j) <= 6})) for x in d["reveils"][:20]]
         except (KeyError, AttributeError):
             raise ValueError("réveil refusé")
+    if "routines" in d:
+        try:
+            plus["routines"] = [dict(id=re.sub(r"\W", "", str(x.get("id") or ""))[:16] or secrets.token_hex(4), nom=str(x["nom"]).strip()[:40],
+                                     ordres=[str(o).strip()[:200] for o in list(x["ordres"])[:12] if str(o).strip()], reponse=str(x.get("reponse") or "").strip()[:200])
+                                for x in d["routines"][:20] if str(x["nom"]).strip()]
+        except (KeyError, AttributeError):
+            raise ValueError("routine refusée")
+    if "courses" in d:
+        plus["courses"] = [str(x).strip()[:60] for x in list(d["courses"])[:100] if str(x).strip()]
+    if "notes" in d:
+        try:
+            plus["notes"] = [dict(quand=int(x["quand"]), texte=str(x["texte"])[:300]) for x in d["notes"][:100]]
+        except (KeyError, AttributeError):
+            raise ValueError("note refusée")
     return plus
 
 
@@ -121,7 +141,7 @@ class Gustavo:
         self.n = 0
         self.journal = collections.deque(maxlen=30)         # dernières demandes, en mémoire seulement
         self.vue = dict(etat="veille", texte="", muet=False, micro=True, maison=maison.reliee, minuteurs=[],
-                        humeur="warm", version=ID, pret=False, infos={}, reveil=None)
+                        humeur="warm", version=ID, pret=False, infos={}, reveil=None, plateau=None)
         self.pret = False
         self.regler()
         self.programmer(debut=True)
@@ -167,6 +187,9 @@ class Gustavo:
         if not self.bouche.jouer(a, taux) and not self.bouche.coupee.is_set():
             time.sleep(min(6, 1.5 + len(texte) / 18))       # pas d'enceinte : on laisse le temps de lire
 
+    def signal(self, nom):
+        self.bip(*SONS[nom])
+
     def bip(self, *f):
         if self.bouche:
             import voix
@@ -190,14 +213,75 @@ class Gustavo:
             self.noter(entendu, premier, False)
         return premier or ""
 
+    def trouver_routine(self, t):
+        def simple(x):
+            return re.sub(r"[^a-z0-9]+", " ", commandes.sans_accents(x.lower())).strip()
+        t = re.sub(r"^(?:lance|active|demarre)(?: la)?(?: routine)? ", "", simple(t))
+        return next((x for x in self.c["routines"] if simple(x["nom"]) == t), None)
+
+    def lancer_routine(self, x):
+        """Chaque ordre est traité comme s'il avait été dit. Une routine n'en lance pas une autre."""
+        rates, dernier = [], ""
+        for o in x["ordres"]:
+            compris, dit = self.comprendre(o, routines=False)
+            if not compris or dit.startswith("Je n'arrive pas"):
+                rates.append(o)
+                dernier = dit
+        if rates and len(rates) == len(x["ordres"]):
+            return dernier
+        if rates:
+            return "C'est fait, sauf : %s." % ", ".join(rates)
+        return x["reponse"] or "C'est fait."
+
+    # --- plateau -----------------------------------------------------------
+    def pause(self, duree):
+        self.quitter_plateau()
+        self.montrer(plateau=dict(mode="pause", fin=time.time() + duree, duree=duree))
+
+    def tally(self, couleur):
+        """Rouge : à l'antenne. Vert : prêt. Le micro se coupe et plus rien ne sonne."""
+        p = self.vue["plateau"]
+        if not p or p["mode"] != "tournage":
+            p = dict(mode="tournage", muet=self.vue["muet"], tally="", depuis=0)
+        if p["tally"] != couleur:
+            p = dict(p, tally=couleur, depuis=time.time())
+        self.annule.set()
+        if self.bouche:
+            self.bouche.couper()
+        self.montrer(plateau=p, muet=True)
+
+    def quitter_plateau(self):
+        p = self.vue["plateau"]
+        if p:
+            self.montrer(plateau=None, **({"muet": p["muet"]} if p["mode"] == "tournage" else {}))
+            if p["mode"] == "tournage":
+                self.programmer(debut=True)                 # les réveils passés pendant la prise ne sonnent pas après coup
+
+    def regie(self, ordre, duree=900):
+        """Commandes de la page web, d'un Stream Deck ou de Companion."""
+        if ordre in TALLY:
+            self.tally(ordre)
+        elif ordre == "pause":
+            self.pause(max(60, min(7200, int(duree))))
+        elif ordre == "plus" and (self.vue["plateau"] or {}).get("mode") == "pause":
+            p = self.vue["plateau"]
+            self.montrer(plateau=dict(p, fin=p["fin"] + 300, duree=p["duree"] + 300))
+        elif ordre == "fin":
+            self.quitter_plateau()
+        else:
+            raise ValueError("ordre inconnu")
+
     def noter(self, texte, reponse, compris):
         self.journal.appendleft(dict(quand=int(time.time()), texte=commandes.nettoyer(texte) or texte, reponse=reponse, compris=compris))
 
-    def comprendre(self, texte, maintenant=None):
-        """→ (compris, phrase à dire). Dans l'ordre : Gustav0 seul, la maison, un PC."""
+    def comprendre(self, texte, maintenant=None, routines=True):
+        """→ (compris, phrase à dire). Dans l'ordre : les routines, Gustav0 seul, la maison, un PC."""
         t = commandes.nettoyer(texte)
         if not t:
             return False, ""
+        x = routines and self.trouver_routine(t)
+        if x:
+            return True, self.lancer_routine(x)
         a = commandes.comprendre(t, maintenant or datetime.datetime.now())
         if a:
             return True, self.agir(*a)
@@ -245,6 +329,39 @@ class Gustavo:
         if action in ("volume", "volume_relatif"):
             self.c.enregistrer(volume=max(0, min(100, v + (self.c["volume"] if action == "volume_relatif" else 0))))
             return "Volume à %d." % self.c["volume"]
+        if action == "pause":
+            self.pause(v)
+            return "Pause de %s." % commandes.dire_duree(v)
+        if action == "tournage":
+            self.tally("eteint")
+            return "Mode tournage. Je me tais."
+        if action == "plateau_fin":
+            if not self.vue["plateau"]:
+                return "Rien à arrêter."
+            self.quitter_plateau()
+            return "C'est reparti."
+        if action == "courses_ajouter":
+            L = [x for x in v if x.lower() not in (y.lower() for y in self.c["courses"])]
+            self.c.enregistrer(courses=(self.c["courses"] + L)[:100])
+            return "C'est noté : %s." % " et ".join(v) if L else "C'est déjà sur la liste."
+        if action == "courses_oter":
+            bas = [x.lower() for x in v]
+            L = [x for x in self.c["courses"] if x.lower() not in bas]
+            trouve = len(L) < len(self.c["courses"])
+            self.c.enregistrer(courses=L)
+            return "C'est retiré." if trouve else "Ce n'est pas sur la liste."
+        if action == "courses_vider":
+            self.c.enregistrer(courses=[])
+            return "La liste est vide."
+        if action == "courses_lire":
+            L = self.c["courses"]
+            return "Sur la liste : %s." % (", ".join(L[:-1]) + " et " + L[-1] if len(L) > 1 else L[0]) if L else "La liste est vide."
+        if action == "note":
+            self.c.enregistrer(notes=([dict(quand=int(time.time()), texte=v)] + self.c["notes"])[:100])
+            return "C'est noté."
+        if action == "notes_lire":
+            L = [x["texte"] for x in self.c["notes"][:3]]
+            return "%s : %s." % ("Tes dernières notes" if len(L) > 1 else "Ta note", ". ".join(L)) if L else "Aucune note."
         if action == "micro_couper":
             self.couper_micro(True)
             return "Micro coupé. Touche l'écran pour le rallumer."
@@ -320,7 +437,7 @@ class Gustavo:
     def reveiller(self, blocs=None):
         """Fait sonner un réveil arrivé à échéance, de plus en plus fort, 10 minutes au plus. → vrai si ça a sonné"""
         x = self.prochain()
-        if not x or x["prochain"] > time.time():
+        if not x or x["prochain"] > time.time() or (self.vue["plateau"] or {}).get("mode") == "tournage":
             return False
         self.c.enregistrer(reveils=[dict(y, actif=bool(y["jours"])) if y["id"] == x["id"] else y for y in self.c["reveils"]])
         self.programmer()
@@ -400,18 +517,30 @@ class Gustavo:
     # --- boucle ------------------------------------------------------------
     def sonner(self):
         """Annonce les minuteurs finis. → vrai si Gustav0 a parlé."""
+        p = self.vue["plateau"]
+        if p and p["mode"] == "tournage":
+            return False                                    # rien ne sonne pendant une prise ; ce qui est fini sonnera après
+        if p and p["fin"] <= time.time():
+            self.montrer(plateau=None, etat="parole", texte="On reprend")
+            self.signal("reprise")
+            self.dire("La pause est terminée, on reprend.", "delighted")
+            self.montrer(etat="veille", texte="")
+            return True
         finis = [x for x in self.minuteurs if x["fin"] <= time.time()]
         if not finis:
             return False
         self.minuteurs = [x for x in self.minuteurs if x["fin"] > time.time()]
         x = finis[0]
-        dit = "Le minuteur %s est terminé." % x["nom"] if x["nom"] else "Ton minuteur de %s est terminé." % commandes.dire_duree(x["duree"])
+        if len(finis) > 1:
+            dit = "%d minuteurs sont terminés." % len(finis)
+        else:
+            dit = "Le minuteur %s est terminé." % x["nom"] if x["nom"] else "Ton minuteur de %s est terminé." % commandes.dire_duree(x["duree"])
         self.montrer(etat="parole", texte="C'est l'heure", minuteurs=list(self.minuteurs))
         self.annule.clear()
         for _ in range(3):
             if self.annule.is_set():
                 break
-            self.bip(784, 988, 1175)
+            self.signal("fin")
             self.dire(dit, "delighted")
         self.montrer(etat="veille", texte="")
         return True
@@ -420,7 +549,7 @@ class Gustavo:
         self.annule.clear()
         self.montrer(etat="ecoute", texte="")
         if touche:
-            self.bip(660, 880)
+            self.signal("ecoute")
         textes = self.oreille.ordre(blocs, lambda t: self.montrer(texte=t), lambda: not self.annule.is_set(), touche)
         if textes and not self.annule.is_set():
             self.montrer(etat="reflexion", texte=commandes.nettoyer(textes[0]))
@@ -538,7 +667,7 @@ def diagnostic(g):
          ("Mémoire", "%s %%" % a["memoire"]), ("Carte SD", "%s %%" % a["disque"]), ("Charge", lire("/proc/loadavg")), ("Allumé depuis", "%s s" % a["allume"]),
          ("Mise à jour", json.dumps(a["maj"], ensure_ascii=False)), ("Voix prêtes", g.pret), ("Micro", "vu" if g.vue["micro"] else "absent"),
          ("Maison", ("reliée" if g.maison.reliee else "pas reliée") + (", répond" if g.maison.repond() else ", ne répond pas")),
-         ("Réglages", json.dumps({k: g.c[k] for k in REGLABLES if k not in ("maison_choix", "reveils")}, ensure_ascii=False))]
+         ("Réglages", json.dumps({k: g.c[k] for k in REGLABLES if k not in ("maison_choix", "reveils", "routines", "courses", "notes")}, ensure_ascii=False))]
     return ("\n".join("%s : %s" % x for x in L) + "\n\n--- micros\n" + sortie("arecord", "-l") + "\n\n--- enceintes\n" + sortie("aplay", "-l")
             + "\n\n--- adresses\n" + sortie("ip", "-brief", "address")
             + "\n\n--- journal\n" + sortie("journalctl", "-b", "--no-pager", "-n", "300", "-u", "gustavo", "-u", "gustavo-ecran", "-u", "gustavo-maj",
@@ -587,15 +716,22 @@ def fabriquer_serveur(g, port=80, adresse=""):
             if u.path == "/":
                 return self.fichier("ecran.html" if self.ecran() else "reglages.html")
             if u.path in ("/SpaceGrotesk.ttf", "/Urbanist-200.woff2", "/PlexMono-500.woff2", "/Pixelify-500.woff2", "/icone.svg", "/icone.png", "/gustavo.webmanifest",
-                          "/avatar.js", "/pages.js", "/visage.js", "/visi.js", "/cadrans.js", "/demarrage.js"):
+                          "/avatar.js", "/pages.js", "/plateau.js", "/visage.js", "/visi.js", "/cadrans.js", "/demarrage.js"):
                 return self.fichier(u.path[1:])
             if u.path == "/api/sante" and self.ecran():
-                return self.rendre(200, {"pret": g.pret, "id": ID, "occupe": g.vue["etat"] != "veille" or bool(g.minuteurs)
+                return self.rendre(200, {"pret": g.pret, "id": ID, "occupe": g.vue["etat"] != "veille" or bool(g.minuteurs) or bool(g.vue["plateau"])
                                          or (g.prochain() or {"prochain": 9e12})["prochain"] - time.time() < 900})
+            m = re.fullmatch(r"/regie/(\w+)", u.path)
+            if m and g.c["regie_cle"] and hmac.compare_digest(q.get("cle", "").encode(), g.c["regie_cle"].encode()):
+                try:                                        # adresse à coller dans un Stream Deck : la clé remplace le mot de passe
+                    g.regie(m[1], float(q.get("minutes", 15)) * 60)
+                    return self.rendre(200, {})
+                except (ValueError, OverflowError):
+                    return self.rendre(400, {"erreur": "ordre inconnu"})
             if not self.connecte():
                 return self.rendre(401, {"erreur": "mot de passe"})
             if u.path == "/api/appareil":
-                return self.rendre(200, dict(appareil(), vue={k: g.vue[k] for k in ("etat", "texte", "muet", "micro", "pret", "reveil", "minuteurs", "infos")}))
+                return self.rendre(200, dict(appareil(), vue={k: g.vue[k] for k in ("etat", "texte", "muet", "micro", "pret", "reveil", "minuteurs", "infos", "plateau")}))
             if u.path == "/api/journal":
                 return self.rendre(200, {"demandes": list(g.journal)})
             if u.path == "/api/niveau":
@@ -612,7 +748,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
                 if not g.maison.reliee:
                     return self.rendre(200, {"etat": "pas_reliee"})
                 try:
-                    f = {"/api/maison": g.maison.page_maison, "/api/meteo": g.maison.meteo, "/api/agenda": g.maison.agenda,
+                    f = {"/api/maison": lambda: [dict(id=x["id"], genre="routine", nom=x["nom"], actif=False) for x in g.c["routines"]] + g.maison.page_maison(), "/api/meteo": g.maison.meteo, "/api/agenda": g.maison.agenda,
                          "/api/musique": g.maison.musique, "/api/appareils": g.maison.appareils}[u.path]
                     return self.rendre(200, {"etat": "ok", "contenu": f()})
                 except (Injoignable, ValueError, KeyError, TypeError):
@@ -625,7 +761,9 @@ def fabriquer_serveur(g, port=80, adresse=""):
                     return self.rendre(404, {"erreur": "introuvable"})
             if u.path == "/api/reglages":
                 import voix
-                return self.rendre(200, dict({k: g.c[k] for k in REGLABLES},
+                if not g.c["regie_cle"]:
+                    g.c.enregistrer(regie_cle=secrets.token_urlsafe(12))
+                return self.rendre(200, dict({k: g.c[k] for k in REGLABLES}, regie_cle=g.c["regie_cle"],
                                              micros=voix.cartes("arecord"), enceintes=voix.cartes("aplay"),
                                              maison=g.maison.reliee, maison_prete=g.maison.repond(), muet=g.vue["muet"]))
             if u.path == "/maison/relier":
@@ -710,6 +848,19 @@ def fabriquer_serveur(g, port=80, adresse=""):
                     return self.rendre(400, {"erreur": "action refusée"})
                 except Injoignable:
                     return self.rendre(502, {"erreur": "La maison ne répond pas"})
+            elif self.path == "/api/regie":
+                try:
+                    if d.get("ordre") == "nouvelle_cle":
+                        g.c.enregistrer(regie_cle=secrets.token_urlsafe(12))
+                        return self.rendre(200, {"regie_cle": g.c["regie_cle"]})
+                    g.regie(str(d.get("ordre")), int(d.get("duree", 900)))
+                except (ValueError, TypeError):
+                    return self.rendre(400, {"erreur": "ordre inconnu"})
+            elif self.path == "/api/routine":
+                x = next((x for x in g.c["routines"] if x["id"] == d.get("id")), None)
+                if not x:
+                    return self.rendre(404, {"erreur": "routine inconnue"})
+                return self.rendre(200, {"reponse": g.lancer_routine(x)})
             elif self.path == "/api/minuteur":
                 try:
                     if "duree" in d:
@@ -769,6 +920,8 @@ def principal():
         threading.Thread(target=f, daemon=True).start()
     g.pret = True
     g.montrer(pret=True)
+    if float((lire("/proc/uptime") or "999").split()[0]) < 600 and 8 <= datetime.datetime.now().hour < 22:
+        g.signal("nom")                                     # à l'allumage seulement, pas après une mise à jour
     g.ecouter(g.micro)
 
 
