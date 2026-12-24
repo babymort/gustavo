@@ -72,7 +72,7 @@ async function fichiers() {
   // Le JSON est aussi du YAML : aucun nom de Wi-Fi ne peut casser le fichier.
   const L = { "user-data": "#cloud-config\n" + JSON.stringify(systeme, null, 1) + "\n", "network-config": JSON.stringify(reseau, null, 1) + "\n",
     "meta-data": "instance-id: gustavo-" + hex(alea(4)) + "\n",
-    "gustavo/acces.json": JSON.stringify({ mdp_sel: hex(sel), mdp: await pbkdf2(mdp, sel, 200000, "SHA-256", 256) }) };
+    "gustavo/acces.json": JSON.stringify({ maj_canal: "__CANAL__", mdp_sel: hex(sel), mdp: await pbkdf2(mdp, sel, 200000, "SHA-256", 256) }) };
   return [...Object.entries(L).map(([n, t]) => [n, enc.encode(t)]), ...Object.entries(FICHIERS).map(([n, b]) => [n, Uint8Array.from(atob(b), c => c.charCodeAt(0))])];
 }
 function crc(b) { let c = -1; for (const x of b) { c ^= x; for (let k = 8; k--;) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }
