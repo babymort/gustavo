@@ -18,6 +18,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import cerveau
 import commandes
 from maison import Injoignable, Maison
 
@@ -58,7 +59,7 @@ class Config(dict):
                   mdp_sel="", mdp="", maison_choix=[], reveils=[], reveil_lumiere="", retour=60,
                   cadran_nuit="", teinte="ambre", blocs=["date", "minuteur", "reveil"], pages=list(PAGES),
                   routines=[dict(id="nuit", nom="Bonne nuit", ordres=["éteins toutes les lumières"], reponse="Bonne nuit.")],
-                  courses=[], notes=[], regie_cle="")
+                  courses=[], notes=[], regie_cle="", pcs=[])
 
     def __init__(self, fichier):
         super().__init__(copy.deepcopy(self.DEFAUT))
@@ -126,15 +127,10 @@ def valider(d):
     return plus
 
 
-def demander_au_pc(texte):
-    """PRISE POUR GUSTAVE (OS XIII) : ici, plus tard, la question part vers le meilleur PC du réseau.
-    Renvoie la réponse à dire, ou None si aucun PC n'est disponible."""
-    return None
-
-
 class Gustavo:
     def __init__(self, config, maison, oreille=None, bouche=None, micro=None):
         self.c, self.maison, self.oreille, self.bouche, self.micro = config, maison, oreille, bouche, micro
+        self.cerveau, self.en_voix = cerveau.Cerveau(config), False
         self.abonnes, self.verrou = set(), threading.Lock()
         self.minuteurs = []                                 # [dict(id, fin, duree, nom)], le plus proche d'abord
         self.sonnerie = None                                # réveil en train de sonner
@@ -208,10 +204,33 @@ class Gustavo:
                 self.noter(t, r, True)
                 return r
             premier, entendu = premier or r, entendu or t
+        r = self.demander_au_pc(entendu)                    # après tous les essais : une lampe mal entendue ne doit pas finir en question
+        if r is not None:
+            self.compris = True
+            self.noter(entendu, r, True)
+            return r
         self.compris = False
+        if self.c["pcs"] and len(commandes.nettoyer(entendu or "").split()) > 1:
+            premier = "Je ne sais pas faire ça seul, et aucun ordinateur avec Gustave ne répond."
         if premier:
             self.noter(entendu, premier, False)
         return premier or ""
+
+    def demander_au_pc(self, texte):
+        """Ce que ni Gustav0 ni la maison ne savent faire part vers Gustave, sur un PC. → phrase à dire, ou None.
+        À la voix, chaque phrase est dite dès qu'elle arrive ; la dernière est rendue."""
+        t = commandes.nettoyer(texte or "")
+        if len(t.split()) < 2 or not self.c["pcs"]:
+            return None
+        L, voix = [], self.en_voix
+        for phrase in self.cerveau.demander(t, self.annule.is_set):
+            if voix and L:
+                self.dire(L.pop())
+                self.montrer(etat="reflexion", texte=t)
+            L.append(phrase)
+            if self.annule.is_set():
+                return ""
+        return "" if self.annule.is_set() else " ".join(L) or None
 
     def trouver_routine(self, t):
         def simple(x):
@@ -291,10 +310,7 @@ class Gustavo:
                 if compris:
                     return True, dit
             except Injoignable:
-                return True, demander_au_pc(t) or "Je n'arrive pas à joindre la maison."
-        r = demander_au_pc(t)
-        if r:
-            return True, r
+                return False, "Je n'arrive pas à joindre la maison."
         if not self.maison.reliee:
             return False, "La maison n'est pas encore reliée. Ouvre gustavo point local sur ton téléphone."
         return False, "Je n'ai pas compris « %s »." % t
@@ -553,7 +569,11 @@ class Gustavo:
         textes = self.oreille.ordre(blocs, lambda t: self.montrer(texte=t), lambda: not self.annule.is_set(), touche)
         if textes and not self.annule.is_set():
             self.montrer(etat="reflexion", texte=commandes.nettoyer(textes[0]))
-            r = self.repondre(*textes)
+            self.en_voix = True
+            try:
+                r = self.repondre(*textes)
+            finally:
+                self.en_voix = False
             if r and not self.annule.is_set():
                 self.dire(r, "warm" if self.compris else "unsure")
         self.montrer(etat="veille", texte="")
@@ -666,6 +686,7 @@ def diagnostic(g):
          ("Température", a["temperature"]), ("Alimentation", "trop faible" if a["alim_faible"] else "correcte"),
          ("Mémoire", "%s %%" % a["memoire"]), ("Carte SD", "%s %%" % a["disque"]), ("Charge", lire("/proc/loadavg")), ("Allumé depuis", "%s s" % a["allume"]),
          ("Mise à jour", json.dumps(a["maj"], ensure_ascii=False)), ("Voix prêtes", g.pret), ("Micro", "vu" if g.vue["micro"] else "absent"),
+         ("PC avec Gustave", "%d reliés, %d répondent" % (len(g.c["pcs"]), sum(x["allume"] for x in g.cerveau.vue()))),
          ("Maison", ("reliée" if g.maison.reliee else "pas reliée") + (", répond" if g.maison.repond() else ", ne répond pas")),
          ("Réglages", json.dumps({k: g.c[k] for k in REGLABLES if k not in ("maison_choix", "reveils", "routines", "courses", "notes")}, ensure_ascii=False))]
     return ("\n".join("%s : %s" % x for x in L) + "\n\n--- micros\n" + sortie("arecord", "-l") + "\n\n--- enceintes\n" + sortie("aplay", "-l")
@@ -732,6 +753,11 @@ def fabriquer_serveur(g, port=80, adresse=""):
                 return self.rendre(401, {"erreur": "mot de passe"})
             if u.path == "/api/appareil":
                 return self.rendre(200, dict(appareil(), vue={k: g.vue[k] for k in ("etat", "texte", "muet", "micro", "pret", "reveil", "minuteurs", "infos", "plateau")}))
+            if u.path == "/api/pcs":
+                return self.rendre(200, {"pcs": g.cerveau.vue(frais=True)})
+            if u.path == "/api/pcs/chercher":
+                pris = {x["id"] for x in g.c["pcs"]}
+                return self.rendre(200, {"trouves": [x for x in cerveau.chercher() if x["id"] not in pris]})
             if u.path == "/api/journal":
                 return self.rendre(200, {"demandes": list(g.journal)})
             if u.path == "/api/niveau":
@@ -879,6 +905,14 @@ def fabriquer_serveur(g, port=80, adresse=""):
                         return self.rendre(400, {"erreur": "réveil refusé"})
                     g.programmer()
                     return self.rendre(200, {"reveils": g.c["reveils"]})
+            elif self.path == "/api/pcs":
+                if d.get("retirer"):
+                    g.cerveau.retirer(str(d["retirer"]))
+                else:
+                    try:
+                        return self.rendre(200, {"nom": g.cerveau.lier(str(d.get("adresse", "")).strip(), d.get("port"), d.get("code", ""))})
+                    except (cerveau.Refus, ValueError, TypeError) as e:
+                        return self.rendre(400, {"erreur": str(e) if isinstance(e, cerveau.Refus) else "Cette adresse n'est pas bonne."})
             elif self.path == "/api/maison/delier":
                 g.maison.delier()
                 g.montrer(maison=False)

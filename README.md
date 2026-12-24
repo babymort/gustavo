@@ -7,7 +7,9 @@
 - `construire.py` : refabrique la page après une modification.
 - `tests/test_gustavo.py` : tests sans matériel. Avec le modèle Vosk français et la voix Piper en arguments, teste aussi la voix.
 
-Vocabulaire : **Gustav0** est cet appareil et son système ; **Gustave** est l'IA d'OS XIII, que Gustav0 utilisera. L'appareil répond aux deux noms. Prise prévue : `demander_au_pc()` dans `gustavo.py`.
+Vocabulaire : **Gustav0** est cet appareil et son système ; **Gustave** est l'IA d'OS XIII, sur les PC. L'appareil répond aux deux noms.
+
+Gustave : `appli/cerveau.py` trouve les PC (mDNS), les relie par code et leur pose les questions. L'autre côté est `boitier.py`, dans babymort/xiii-os : changer le protocole d'un côté oblige à changer l'autre. Tests : `tests/test_cerveau.py`.
 
 Mises à jour : au retour du réseau, 2 minutes après le démarrage, puis toutes les 6 heures, Gustav0 lit `github.com/babymort/gustavo` (branche `main`, ou `beta` au choix). Une version qui ne démarre pas est retirée et l'ancienne revient. Tout ce qui est poussé sur la branche suivie s'installe chez toi : protège bien le compte GitHub.
 

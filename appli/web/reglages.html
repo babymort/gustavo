@@ -48,7 +48,7 @@ summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weig
 <form id="porte" hidden><div class="nom" role="img" aria-label="Gustav0"></div><section><h2>Mot de passe</h2><p>Celui que tu as choisi en préparant la carte SD.</p>
 <label for="mdp">Mot de passe</label><input id="mdp" type="password" autocomplete="current-password" required><p id="refus" class="erreur" role="alert"></p><button class="fort suite">Entrer</button></section></form>
 <div id="tout" hidden>
-<nav id="menu" aria-label="Réglages"><div class="nom" role="img" aria-label="Gustav0"></div><a href="#accueil">Accueil</a><a href="#ecran">Écran</a><a href="#avatar">Avatar</a><a href="#voix">Voix</a><a href="#maison">Maison</a><a href="#reveil">Réveil</a><a href="#routines">Routines</a><a href="#listes">Listes</a><a href="#regie">Régie</a><a href="#systeme">Système</a></nav>
+<nav id="menu" aria-label="Réglages"><div class="nom" role="img" aria-label="Gustav0"></div><a href="#accueil">Accueil</a><a href="#ecran">Écran</a><a href="#avatar">Avatar</a><a href="#voix">Voix</a><a href="#maison">Maison</a><a href="#gustave">Gustave</a><a href="#reveil">Réveil</a><a href="#routines">Routines</a><a href="#listes">Listes</a><a href="#regie">Régie</a><a href="#systeme">Système</a></nav>
 <main>
 <div id="v-accueil" hidden>
 <div class="tete"><h1 id="titre">Gustav0</h1><p id="resume"></p></div>
@@ -82,6 +82,11 @@ summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weig
 <section><h2>Home Assistant</h2><p id="etatmaison"></p><button id="creer" class="suite" hidden>Créer le compte de la maison</button><button id="relier" class="fort suite" hidden>Relier la maison</button><button id="ouvrir" class="suite" hidden>Gérer les appareils</button><button id="delier" class="suite" hidden>Délier la maison</button></section>
 <section id="choixmaison" hidden><h2>Sur la page Maison</h2><p id="choixdit"></p><div id="appareils" class="suite"></div></section></div></div>
 
+<div id="v-gustave" hidden><div class="tete"><h1>Gustave</h1><p>L'IA d'OS XIII, sur tes ordinateurs. Gustav0 lui passe ce qu'il ne sait pas faire seul.</p></div><div class="grille">
+<section><h2>Ordinateurs reliés</h2><p id="pcsdit" role="status"></p><ul id="pcs" class="lignes"></ul></section>
+<section><h2>Relier un ordinateur</h2><p>Sur le PC : Paramètres, GUSTAVE, Accès à distance, puis « Relier Gustav0 ». Recopie le code affiché.</p><form id="fpc"><label for="pcadresse">Ordinateur</label><select id="pcadresse"></select>
+<div id="amain" hidden><label for="pcmain">Son adresse sur le réseau</label><input id="pcmain" autocomplete="off" placeholder="192.168.1.20"></div><label for="pccode">Code</label><input id="pccode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD 2345" required><p id="pcrefus" class="erreur suite" role="alert"></p><button class="fort suite">Relier</button></form></section></div></div>
+
 <div id="v-reveil" hidden><div class="tete"><h1>Réveil</h1><p>Ou dis « Gustav0, réveille-moi à 7 heures en semaine ».</p></div><div class="grille" id="reveils"></div><div class="grille"><button id="ajouter" class="fort">Ajouter un réveil</button></div>
 <div class="grille"><section id="aube" hidden><h2>Lumière du matin</h2><p>Elle monte doucement pendant les dix minutes avant la sonnerie.</p><label for="reveil_lumiere">Lumière</label><select id="reveil_lumiere"></select></section></div></div>
 
@@ -113,13 +118,13 @@ function porte() { $("porte").hidden = false; $("tout").hidden = true; $("mdp").
 async function regler(d) { Object.assign(R, d); await api("/api/reglages", d); }
 
 /* Une vue par thème, dans l'adresse : le bouton Retour du téléphone marche. */
-const VUES = ["accueil", "ecran", "avatar", "voix", "maison", "reveil", "routines", "listes", "regie", "systeme"];
+const VUES = ["accueil", "ecran", "avatar", "voix", "maison", "gustave", "reveil", "routines", "listes", "regie", "systeme"];
 function aller() {
   const v = VUES.includes(location.hash.slice(1)) ? location.hash.slice(1) : new URLSearchParams(location.search).get("maison") ? "maison" : "accueil", change = v !== vueActive; vueActive = v;
   for (const x of VUES) $("v-" + x).hidden = x !== v;
   document.querySelectorAll("#menu a").forEach(a => { const ici = a.hash === "#" + v; if (ici) { a.setAttribute("aria-current", "page"); if (change) $("menu").scrollTo({ left: v === "accueil" ? 0 : a.offsetLeft - 80 }); } else a.removeAttribute("aria-current"); });
   document.title = (v === "accueil" ? "" : document.querySelector(`#menu a[href="#${v}"]`).textContent + ", ") + "Gustav0"; if (change) scrollTo(0, 0);
-  visage(); if (v === "voix") ecouterNiveau(); if (v === "accueil") accueil(); if (v === "ecran") battre(); if (v === "maison") appareils(); if (v === "reveil") { reveils(); lumieres(); } if (v === "routines") routines(); if (v === "listes") relire(); if (v === "regie") regie();
+  visage(); if (v === "voix") ecouterNiveau(); if (v === "accueil") accueil(); if (v === "ecran") battre(); if (v === "maison") appareils(); if (v === "gustave") { pcs(); chercherPcs(); } if (v === "reveil") { reveils(); lumieres(); } if (v === "routines") routines(); if (v === "listes") relire(); if (v === "regie") regie();
 }
 addEventListener("hashchange", aller);
 
@@ -216,6 +221,22 @@ async function appareils() {
 $("creer").onclick = $("ouvrir").onclick = () => open("http://" + location.hostname + ":8123", "_blank");
 $("relier").onclick = () => location.href = "/maison/relier";
 $("delier").onclick = async () => { if (!confirm("Délier la maison ? Gustav0 ne pourra plus commander tes appareils.")) return; await api("/api/maison/delier", {}); R.maison = false; maison(); appareils(); ecran(); };
+
+/* --- Gustave, sur les PC --- */
+async function pcs() {
+  mettre($("pcsdit"), "Recherche en cours."); const r = await api("/api/pcs").catch(() => 0); if (!r) return; const L = r.pcs, bons = L.filter(x => x.pret && !x.arret);
+  mettre($("pcsdit"), !L.length ? "Aucun pour l'instant. Gustav0 répond seul : heure, minuteurs, maison, listes." : bons.length > 1 ? `${bons.length} sont prêts. Le plus capable de ceux qui sont libres répond.` : bons.length ? `${bons[0].nom} répond.` : "Aucun n'est prêt : allume un PC, ou attends que Gustave y soit chargé.");
+  $("pcs").replaceChildren(...L.map(x => H("li", {}, H("span", {}, x.nom, H("small", { textContent: x.refuse ? "Ne reconnaît plus Gustav0, relie-le de nouveau" : !x.allume ? "Éteint ou hors du réseau" : x.arret ? "Tout y est arrêté" : !x.pret ? "Gustave s'y prépare" : (x.occupe ? "Occupé" : "Libre") + (x.modele ? ", modèle " + x.modele : "") })), H("button", { textContent: "Retirer", ariaLabel: "Retirer " + x.nom, onclick: async () => { if (!confirm(`Retirer ${x.nom} ?`)) return; await api("/api/pcs", { retirer: x.id }); pcs(); chercherPcs(); } }))));
+}
+const aMain = () => { $("amain").hidden = $("pcadresse").value !== "main"; }; $("pcadresse").onchange = aMain;
+async function chercherPcs() {
+  $("pcadresse").replaceChildren(new Option("Recherche sur le réseau…", "")); const r = await api("/api/pcs/chercher").catch(() => 0), L = r ? r.trouves : [];
+  $("pcadresse").replaceChildren(...L.map(x => new Option(x.nom, x.adresse + " " + x.port)), new Option(L.length ? "Un autre, par son adresse" : "Aucun trouvé, taper son adresse", "main")); aMain();
+}
+$("fpc").onsubmit = async e => {
+  e.preventDefault(); $("pcrefus").textContent = ""; const v = $("pcadresse").value, [adresse, port] = v === "main" ? [$("pcmain").value] : v.split(" "), b = e.target.querySelector("button"); b.disabled = true;
+  const r = await api("/api/pcs", { adresse, port: +port || 0, code: $("pccode").value }).catch(() => ({ erreur: "Gustav0 ne répond pas" })); b.disabled = false; if (r.erreur) return $("pcrefus").textContent = r.erreur; $("pccode").value = ""; pcs(); chercherPcs();
+};
 
 /* --- réveil --- */
 async function garder() { const r = await api("/api/reveil", { reveils: R.reveils }); if (r.ok) R.reveils = r.reveils; reveils(); etat(); }
