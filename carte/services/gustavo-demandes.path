@@ -1,0 +1,8 @@
+[Unit]
+Description=Gustavo (demandes de la page web)
+
+[Path]
+DirectoryNotEmpty=/var/lib/gustavo/demandes
+
+[Install]
+WantedBy=multi-user.target

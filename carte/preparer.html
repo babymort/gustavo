@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Préparer la carte de Gustavo</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Space Grotesk";src:url(data:font/ttf;base64,__POLICE__);font-weight:300 700}
+:root{color-scheme:light dark;--fond:#f4f4f5;--carte:#fff;--texte:#171717;--second:#5c5c63;--bord:rgba(0,0,0,.12);--ambre:#8f4f10;--sur:#fff;--champ:#f4f4f5;--oeil:#f0b378}
+@media(prefers-color-scheme:dark){:root{--fond:#0b0b0d;--carte:#161618;--texte:#f2f2f4;--second:#a1a1a8;--bord:rgba(255,255,255,.12);--ambre:#f0b378;--sur:#1a1206;--champ:#232327}}
+*{box-sizing:border-box;margin:0}body{background:var(--fond);color:var(--texte);font:16px/1.5 system-ui,sans-serif;padding:40px 16px 64px}
+main{max-width:600px;margin:auto}h1,h2{font-family:"Space Grotesk",sans-serif;font-weight:500;line-height:1.2}h1{font-size:32px;margin:16px 0 8px}h2{font-size:20px;margin-bottom:8px}
+.yeux{display:flex;gap:12px}.yeux i{width:20px;height:28px;border-radius:50%;background:var(--oeil)}
+section{background:var(--carte);border:1px solid var(--bord);border-radius:16px;padding:24px;margin-top:16px}p,li{color:var(--second)}ol{padding-left:20px}li{margin-top:8px}b{color:var(--texte);font-weight:500}a{color:var(--ambre)}
+label{display:block;margin:16px 0 4px;font-size:15px}input:not([type=checkbox]),button{font:inherit;color:inherit;width:100%;min-height:48px;border-radius:10px;border:1px solid var(--bord);background:var(--champ);padding:0 12px}
+.case{display:flex;gap:12px;align-items:center;min-height:44px}.case input{width:20px;height:20px;accent-color:var(--ambre)}small{display:block;color:var(--second);font-size:14px;margin-top:4px}
+button{margin-top:12px;font-weight:500;cursor:pointer}button.fort{background:var(--ambre);color:var(--sur);border-color:transparent;margin-top:24px}:focus-visible{outline:2px solid var(--ambre);outline-offset:2px}
+#etat{margin-top:16px;color:var(--texte)}#etat.erreur{color:#c62828}@media(prefers-color-scheme:dark){#etat.erreur{color:#ff8a80}}[hidden]{display:none!important}
+</style></head><body><main>
+<div class="yeux" aria-hidden="true"><i></i><i></i></div><h1>Préparer la carte de Gustavo</h1><p>Pour Raspberry Pi 4 B. Rien n'est envoyé sur Internet : tout se passe dans cette page.</p>
+<section><h2>1. Flasher le système</h2><ol>
+<li>Installe et ouvre <a href="https://www.raspberrypi.com/software/" target="_blank" rel="noreferrer">Raspberry Pi Imager</a>, puis branche la carte SD.</li>
+<li>Choisis <b>Raspberry Pi 4</b>, puis <b>Raspberry Pi OS (other)</b> et <b>Raspberry Pi OS Lite (64-bit)</b>, sans « Legacy ».</li>
+<li>Choisis ta carte SD. Tout ce qu'elle contient sera effacé.</li>
+<li>Saute la personnalisation, puis lance l'écriture.</li>
+<li>À la fin, retire la carte et remets-la : un lecteur <b>bootfs</b> apparaît. Si Windows propose de formater un autre lecteur, réponds <b>Annuler</b>.</li></ol></section>
+<form id="f"><section><h2>2. Tes réglages</h2>
+<label for="wifi">Nom du Wi-Fi</label><input id="wifi" autocomplete="off" spellcheck="false" maxlength="32"><small>Laisse vide si tu branches un câble réseau.</small>
+<label for="cle">Mot de passe du Wi-Fi</label><input id="cle" type="password" autocomplete="off">
+<label for="mdp">Mot de passe de Gustavo</label><input id="mdp" type="password" autocomplete="new-password" minlength="10" required><small>À inventer, 10 caractères au moins. Il protège les réglages.</small>
+<label for="mdp2">Le même, encore une fois</label><input id="mdp2" type="password" autocomplete="new-password" required>
+<label class="case"><input id="ssh" type="checkbox" checked>Autoriser le dépannage à distance sur ton réseau (SSH)</label></section>
+<section><h2>3. Écrire sur la carte</h2>
+<div id="direct"><p>Choisis le lecteur <b>bootfs</b> quand la fenêtre s'ouvre.</p><button class="fort" value="carte">Écrire sur la carte</button></div>
+<button id="zip" value="zip">Télécharger les fichiers à la place</button><small>Ouvre le fichier téléchargé, puis copie tout son contenu dans <b>bootfs</b>. Accepte de remplacer les fichiers.</small>
+<p id="etat" role="status"></p></section></form>
+<section><h2>4. Démarrer</h2><ol><li>Éjecte la carte et mets-la dans le Raspberry éteint.</li><li>Branche l'écran, le micro USB, l'enceinte, puis l'alimentation.</li><li>L'écran affiche les étapes. Quand l'horloge apparaît, Gustavo est prêt.</li><li>Sur ton téléphone, ouvre <b>http://gustavo.local</b> pour le régler et relier la maison.</li></ol></section>
+</main><script>
+const FICHIERS = __FICHIERS__;
+const $ = i => document.getElementById(i), enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+const alea = n => crypto.getRandomValues(new Uint8Array(n));
+async function pbkdf2(mdp, sel, tours, hash, bits) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(mdp), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: sel, iterations: tours, hash }, k, bits));
+}
+/* Empreinte SHA-512 crypt ($6$), le format des mots de passe Linux. */
+async function crypt6(mdp, sel) {
+  const P = enc.encode(mdp), S = enc.encode(sel), H = async L => new Uint8Array(await crypto.subtle.digest("SHA-512", new Uint8Array(L.flatMap(x => [...x]))));
+  const rep = (b, n) => Uint8Array.from({ length: n }, (_, i) => b[i % 64]);
+  const B = await H([P, S, P]), L = [P, S, rep(B, P.length)];
+  for (let n = P.length; n; n >>= 1) L.push(n & 1 ? B : P);
+  let A = await H(L);
+  const DP = rep(await H(Array(P.length).fill(P)), P.length), DS = rep(await H(Array(16 + A[0]).fill(S)), S.length);
+  for (let i = 0; i < 5000; i++) A = await H([i & 1 ? DP : A, ...(i % 3 ? [DS] : []), ...(i % 7 ? [DP] : []), i & 1 ? A : DP]);
+  const C = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  let r = "", o = [0, 21, 42];
+  const quatre = (v, n) => { while (n--) { r += C[v & 63]; v >>= 6; } };
+  for (let i = 0; i < 21; i++) { quatre(A[o[0]] << 16 | A[o[1]] << 8 | A[o[2]], 4); o = [o[1] + 1, o[2] + 1, o[0] + 1]; }
+  quatre(A[63], 2);
+  return "$6$" + sel + "$" + r;
+}
+async function fichiers() {
+  const wifi = $("wifi").value, cle = $("cle").value, mdp = $("mdp").value, sel = alea(16);
+  const C = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./", linux = await crypt6(mdp, [...alea(16)].map(x => C[x % 64]).join(""));
+  const reseau = { network: { version: 2, ethernets: { eth0: { dhcp4: true, optional: true } } } };
+  if (wifi) reseau.network.wifis = { renderer: "NetworkManager", wlan0: { dhcp4: true, optional: true, "regulatory-domain": "FR",
+    "access-points": { [wifi]: cle ? { password: await pbkdf2(cle, enc.encode(wifi), 4096, "SHA-1", 256) } : {} } } };
+  const systeme = {
+    hostname: "gustavo", manage_etc_hosts: true, timezone: "Europe/Paris", ssh_pwauth: $("ssh").checked,
+    users: [{ name: "gustavo", gecos: "Gustavo", groups: "users,adm,sudo,audio,video,render,input,netdev,plugdev", shell: "/bin/bash", lock_passwd: false, passwd: linux }],
+    bootcmd: ["systemctl mask --now userconfig.service || true"],
+    runcmd: ["systemctl disable --now getty@tty1.service || true", ...($("ssh").checked ? ["systemctl enable --now ssh.service || true"] : []),
+      "cp /boot/firmware/gustavo/carte/services/gustavo-installation.service /etc/systemd/system/", "systemctl daemon-reload",
+      "systemctl enable gustavo-installation.service", "systemctl start --no-block gustavo-installation.service"],
+  };
+  // Le JSON est aussi du YAML : aucun nom de Wi-Fi ne peut casser le fichier.
+  const L = { "user-data": "#cloud-config\n" + JSON.stringify(systeme, null, 1) + "\n", "network-config": JSON.stringify(reseau, null, 1) + "\n",
+    "meta-data": "instance-id: gustavo-" + hex(alea(4)) + "\n",
+    "gustavo/acces.json": JSON.stringify({ mdp_sel: hex(sel), mdp: await pbkdf2(mdp, sel, 200000, "SHA-256", 256) }) };
+  return [...Object.entries(L).map(([n, t]) => [n, enc.encode(t)]), ...Object.entries(FICHIERS).map(([n, b]) => [n, Uint8Array.from(atob(b), c => c.charCodeAt(0))])];
+}
+function crc(b) { let c = -1; for (const x of b) { c ^= x; for (let k = 8; k--;) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }
+function archive(L) {
+  const M = [], F = []; let pos = 0;
+  const u = (...p) => { const v = new DataView(new ArrayBuffer(p.reduce((a, [, n]) => a + n, 0))); let o = 0; for (const [x, n] of p) { n === 2 ? v.setUint16(o, x, true) : v.setUint32(o, x, true); o += n; } return new Uint8Array(v.buffer); };
+  for (const [nom, b] of L) {
+    const n = enc.encode(nom), c = crc(b), commun = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x5c21, 2], [c, 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
+    M.push(u([0x04034b50, 4], ...commun), n, b);
+    F.push(u([0x02014b50, 4], [20, 2], ...commun, [0, 2], [0, 2], [0, 2], [0, 4], [pos, 4]), n);
+    pos += 30 + n.length + b.length;
+  }
+  const t = F.reduce((a, x) => a + x.length, 0);
+  return new Blob([...M, ...F, u([0x06054b50, 4], [0, 2], [0, 2], [L.length, 2], [L.length, 2], [t, 4], [pos, 4], [0, 2])], { type: "application/zip" });
+}
+function dire(t, erreur) { $("etat").textContent = t; $("etat").className = erreur ? "erreur" : ""; }
+if (!window.showDirectoryPicker) { $("direct").hidden = true; $("zip").className = "fort"; }
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  if ($("mdp").value !== $("mdp2").value) { $("mdp2").focus(); return dire("Les deux mots de passe de Gustavo sont différents.", 1); }
+  if (enc.encode($("wifi").value).length > 32) { $("wifi").focus(); return dire("Ce nom de Wi-Fi est trop long.", 1); }
+  const n = $("cle").value.length;
+  if ($("wifi").value && n && (n < 8 || n > 63)) { $("cle").focus(); return dire("Un mot de passe de Wi-Fi compte entre 8 et 63 caractères.", 1); }
+  const zip = !window.showDirectoryPicker || e.submitter && e.submitter.value === "zip";
+  try {
+    if (zip) {
+      dire("Préparation…");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(archive(await fichiers())); a.download = "gustavo-carte.zip"; a.click();
+      return dire("Fichier téléchargé. Copie tout son contenu dans bootfs.");
+    }
+    const carte = await showDirectoryPicker({ mode: "readwrite", id: "bootfs" });
+    try { await carte.getFileHandle("cmdline.txt"); await carte.getFileHandle("config.txt"); }
+    catch { return dire("Ce n'est pas la bonne carte. Choisis le lecteur bootfs.", 1); }
+    const L = await fichiers(); let i = 0;
+    for (const [nom, b] of L) {
+      dire(`Écriture ${++i} sur ${L.length}`);
+      const p = nom.split("/"); let d = carte;
+      for (const x of p.slice(0, -1)) d = await d.getDirectoryHandle(x, { create: true });
+      const w = await (await d.getFileHandle(p.at(-1), { create: true })).createWritable(); await w.write(b); await w.close();
+    }
+    dire("La carte est prête. Éjecte-la avant de la retirer.");
+  } catch (x) { x.name === "AbortError" ? dire("") : dire("Écriture impossible sur la carte. Utilise « Télécharger les fichiers à la place ».", 1); }
+};
+</script></body></html>

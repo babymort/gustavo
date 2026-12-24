@@ -1,0 +1,25 @@
+[Unit]
+Description=Gustavo (écran)
+After=gustavo.service systemd-user-sessions.service systemd-logind.service
+Conflicts=getty@tty1.service
+StartLimitIntervalSec=0
+
+[Service]
+User=gustavo-ecran
+PAMName=gustavo-ecran
+TTYPath=/dev/tty1
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+TTYReset=yes
+TTYVHangup=yes
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStartPre=/bin/sh -c 'until curl -fso /dev/null http://127.0.0.1/; do sleep 1; done'
+ExecStart=/usr/bin/cage -d -- /usr/bin/chromium --kiosk --app=http://127.0.0.1/ --ozone-platform=wayland --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble --disable-pinch --overscroll-history-navigation=0 --password-store=basic --disable-features=Translate --disk-cache-size=10000000
+TimeoutStartSec=infinity
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

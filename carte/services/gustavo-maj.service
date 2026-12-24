@@ -1,0 +1,7 @@
+[Unit]
+Description=Gustavo (recherche de mise à jour)
+After=network-online.target gustavo.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/gustavo/actuelle/appli/maj.py

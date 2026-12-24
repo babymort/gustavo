@@ -1,0 +1,6 @@
+[Unit]
+Description=Gustavo (traite les demandes de la page web)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/gustavo/actuelle/appli/maj.py --demandes

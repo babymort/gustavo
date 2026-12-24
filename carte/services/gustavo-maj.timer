@@ -1,0 +1,10 @@
+[Unit]
+Description=Gustavo (mise à jour au démarrage, puis toutes les 6 heures)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=6h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
