@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gustavo : installation au premier démarrage. Relançable : chaque étape finie est notée et n'est pas refaite.
+# Gustav0 : installation au premier démarrage. Relançable : chaque étape finie est notée et n'est pas refaite.
 set -euo pipefail
 SRC=/boot/firmware/gustavo
 ETAT=/var/lib/gustavo-installation
@@ -8,7 +8,7 @@ OREILLE=https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip
 export DEBIAN_FRONTEND=noninteractive
 mkdir -p "$ETAT"
 
-dire() { echo "$*"; { printf '\033c\n\n   Gustavo s'\''installe\n\n   %s\n\n   Ne débranche pas le boîtier. Il redémarrera tout seul.\n' "$*" > /dev/tty1; } 2>/dev/null || true; }
+dire() { echo "$*"; { printf '\033c\n\n   Gustav0 s'\''installe\n\n   %s\n\n   Ne débranche pas le boîtier. Il redémarrera tout seul.\n' "$*" > /dev/tty1; } 2>/dev/null || true; }
 trap '[ $? = 0 ] || dire "Un souci à cette étape. Nouvel essai dans 30 secondes. Vérifie Internet si ça dure."' EXIT
 etape() { # etape nom "texte" fonction
   [ -e "$ETAT/$1" ] && return 0
@@ -45,7 +45,7 @@ appli() {
   [ -e /var/lib/gustavo/config.json ] || install -m 600 -o gustavo-voix -g gustavo-voix "$SRC/acces.json" /var/lib/gustavo/config.json
   install -m 644 "$SRC"/carte/services/gustavo* /etc/systemd/system/
   printf 'auth required pam_unix.so nullok\naccount required pam_unix.so\nsession required pam_unix.so\nsession required pam_systemd.so class=user type=wayland\n' > /etc/pam.d/gustavo-ecran
-  # Dès que le réseau revient, Gustavo cherche sa mise à jour.
+  # Dès que le réseau revient, Gustav0 cherche sa mise à jour.
   mkdir -p /etc/NetworkManager/dispatcher.d
   printf '#!/bin/sh\n[ "$2" = up ] && [ "$1" != lo ] && systemctl start --no-block gustavo-maj.service\nexit 0\n' > /etc/NetworkManager/dispatcher.d/50-gustavo
   chmod 755 /etc/NetworkManager/dispatcher.d/50-gustavo
@@ -68,7 +68,7 @@ fin() {
 etape 1 "Étape 1 sur 5 : connexion à Internet" internet
 etape 2 "Étape 2 sur 5 : écran et son" paquets
 etape 3 "Étape 3 sur 5 : voix et écoute" voix
-etape 4 "Étape 4 sur 5 : Gustavo" appli
+etape 4 "Étape 4 sur 5 : Gustav0" appli
 etape 5 "Étape 5 sur 5 : domotique (la plus longue)" maison
 etape 6 "C'est prêt" fin
 systemctl --no-block reboot

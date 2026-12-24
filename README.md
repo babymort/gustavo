@@ -1,15 +1,15 @@
-# Gustavo, le boîtier (Raspberry Pi 4 B)
+# Gustav0, le boîtier (Raspberry Pi 4 B)
 
 - `dist/Preparer-Gustavo.html` : la page à ouvrir pour préparer la carte SD. Elle contient tout.
-- `appli/` : le logiciel. `commandes.py` (ce que Gustavo comprend seul), `maison.py` (Home Assistant), `voix.py` (micro, écoute, parole), `gustavo.py` (boucle, serveur), `maj.py` (mises à jour, retour arrière), `web/` (écran, avatar, réglages).
+- `appli/` : le logiciel. `commandes.py` (ce que Gustav0 comprend seul), `maison.py` (Home Assistant), `voix.py` (micro, écoute, parole), `gustavo.py` (boucle, serveur), `maj.py` (mises à jour, retour arrière), `web/` (écran, avatar, réglages).
 - `carte/` : la page de préparation, l'installation au premier démarrage, les services.
 - `outils/construire-visi.sh` : refabrique `web/visi.js` depuis le dépôt de Visi.
 - `construire.py` : refabrique la page après une modification.
 - `tests/test_gustavo.py` : tests sans matériel. Avec le modèle Vosk français et la voix Piper en arguments, teste aussi la voix.
 
-Vocabulaire : **Gustavo** est cet appareil et son système ; **Gustave** est l'IA d'OS XIII, que Gustavo utilisera. L'appareil répond aux deux noms. Prise prévue : `demander_au_pc()` dans `gustavo.py`.
+Vocabulaire : **Gustav0** est cet appareil et son système ; **Gustave** est l'IA d'OS XIII, que Gustav0 utilisera. L'appareil répond aux deux noms. Prise prévue : `demander_au_pc()` dans `gustavo.py`.
 
-Mises à jour : au retour du réseau, 2 minutes après le démarrage, puis toutes les 6 heures, Gustavo lit `github.com/babymort/gustavo` (branche `main`, ou `beta` au choix). Une version qui ne démarre pas est retirée et l'ancienne revient. Tout ce qui est poussé sur la branche suivie s'installe chez toi : protège bien le compte GitHub.
+Mises à jour : au retour du réseau, 2 minutes après le démarrage, puis toutes les 6 heures, Gustav0 lit `github.com/babymort/gustavo` (branche `main`, ou `beta` au choix). Une version qui ne démarre pas est retirée et l'ancienne revient. Tout ce qui est poussé sur la branche suivie s'installe chez toi : protège bien le compte GitHub.
 
 Dépannage : `ssh gustavo@gustavo.local`, puis `journalctl -u gustavo-installation` (installation), `-u gustavo` (voix), `-u gustavo-ecran` (écran), `-u gustavo-maj` (mises à jour).
 

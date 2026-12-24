@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>Gustavo</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><title>Gustav0</title><link rel="icon" href="/icone.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:"Space Grotesk";src:url(/SpaceGrotesk.ttf);font-weight:300 700}
 :root{color-scheme:light dark;--fond:#f4f4f5;--carte:#fff;--texte:#171717;--second:#5c5c63;--bord:rgba(0,0,0,.1);--ambre:#8f4f10;--sur:#fff;--champ:#f4f4f5;--rouge:#b3261e;--courbe:cubic-bezier(.2,.8,.2,1)}
@@ -18,11 +18,14 @@ button{margin-top:12px;cursor:pointer;font-weight:500;transition:background-colo
 :focus-visible{outline:2px solid var(--ambre);outline-offset:2px}button:disabled{opacity:.5;cursor:default}
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:12px}.erreur{color:var(--rouge)}dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;font-size:15px;font-variant-numeric:tabular-nums}dt{color:var(--second)}dd{margin:0}
 .dit{min-height:24px;margin-top:12px;color:var(--texte)}details{margin-top:16px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:15px}[hidden]{display:none!important}
+.nom svg{display:block;height:34px;width:auto}.nom .l{fill:var(--texte)}.nom .z{fill:var(--ambre)}
+#cadrans{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;margin-top:12px}#cadrans button{margin:0;padding:0 0 8px;background:none;border:0;border-radius:12px;font-size:15px}#cadrans button>span{display:block;position:relative;aspect-ratio:5/3;border-radius:10px;overflow:hidden;margin-bottom:6px}#cadrans [aria-pressed=true]>span{box-shadow:0 0 0 2px var(--carte),0 0 0 5px var(--ambre)}#cadrans .t{display:none}
 </style></head><body><main>
-<div id="haut"><div id="scene" aria-hidden="true"></div><div><h1>Gustavo</h1><p id="resume"></p></div></div>
+<div id="haut"><div id="scene" aria-hidden="true"></div><div><h1><span class="nom" role="img" aria-label="Gustav0"></span></h1><p id="resume"></p></div></div>
 <form id="porte" hidden><section><h2>Mot de passe</h2><p>Celui que tu as choisi en préparant la carte SD.</p>
 <label for="mdp">Mot de passe</label><input id="mdp" type="password" autocomplete="current-password" required><p id="refus" class="erreur" role="alert"></p><button class="fort">Entrer</button></section></form>
 <div id="tout" hidden>
+<section><h2>Écran</h2><div id="cadrans" role="group" aria-label="Cadran"></div><p style="margin-top:20px">L'horloge s'assombrit entre ces deux heures.</p><div class="deux"><div><label for="nuit_debut">Début</label><input id="nuit_debut" type="time"></div><div><label for="nuit_fin">Fin</label><input id="nuit_fin" type="time"></div></div></section>
 <section><h2>Avatar</h2>
 <label for="avatar">Personnage</label><select id="avatar"><option value="visitor">Visitor</option><option value="keeper">Keeper</option><option value="sprout">Sprout</option><option value="sentinel">Sentinel</option><option value="lantern">Lantern</option><option value="flame">Flame</option><option value="warden">Warden</option><option value="simple">Visage simple, le plus léger</option></select>
 <label for="couleur">Couleur</label><select id="couleur"><option value="origine">Selon son humeur</option><option value="ambre">Ambre</option><option value="bleu">Bleu</option><option value="vert">Vert</option><option value="rose">Rose</option></select>
@@ -31,17 +34,18 @@ button{margin-top:12px;cursor:pointer;font-weight:500;transition:background-colo
 <section><h2>Voix</h2>
 <label for="micro">Micro</label><select id="micro"></select><label for="enceinte">Enceinte</label><select id="enceinte"></select>
 <label for="volume">Volume <output></output></label><input id="volume" type="range" min="0" max="100" step="5">
-<label for="vitesse">Vitesse de parole <output></output></label><input id="vitesse" type="range" min="70" max="140" step="5"><button id="essai">Écouter Gustavo</button></section>
+<label for="vitesse">Vitesse de parole <output></output></label><input id="vitesse" type="range" min="70" max="140" step="5"><button id="essai">Écouter Gustav0</button></section>
 <section><h2>Mises à jour</h2><p id="etatmaj" role="status"></p>
 <label class="case"><input id="maj_auto" type="checkbox">Installer automatiquement</label>
 <label for="maj_canal">Version suivie</label><select id="maj_canal"><option value="main">Stable</option><option value="beta">Beta</option></select>
 <button id="maj">Mettre à jour maintenant</button></section>
-<section><h2>Nuit</h2><p>L'horloge s'assombrit entre ces deux heures.</p><div class="deux"><div><label for="nuit_debut">Début</label><input id="nuit_debut" type="time"></div><div><label for="nuit_fin">Fin</label><input id="nuit_fin" type="time"></div></div></section>
+
 <section><h2>Essayer sans parler</h2><form id="ecrire"><label for="ordre">Ordre</label><input id="ordre" placeholder="allume le salon" autocomplete="off" required><button>Envoyer</button></form><p id="dit" class="dit" role="status"></p></section>
 <section><h2>Appareil</h2><dl id="appareil"></dl><div class="deux"><button id="redemarrer">Redémarrer</button><button id="eteindre">Éteindre</button></div>
 <details><summary>Changer le mot de passe</summary><form id="secret"><label for="ancien">Mot de passe actuel</label><input id="ancien" type="password" autocomplete="current-password" required><label for="nouveau">Nouveau, 10 caractères au moins</label><input id="nouveau" type="password" autocomplete="new-password" minlength="10" required><p id="secretdit" class="erreur" role="alert"></p><button>Changer</button></form></details></section>
 </div></main>
-<script src="/visi.js"></script><script src="/avatar.js"></script><script>
+<script src="/cadrans.js"></script><script src="/demarrage.js"></script><script src="/visi.js"></script><script src="/avatar.js"></script><script>
+document.querySelector(".nom").innerHTML = `<svg viewBox="-4 -4 489.1 108" aria-hidden="true"><g class="l">${NOM}</g><g class="z" transform="translate(397.11 0)">${ZERO + YEUX.join("")}</g></svg>`;
 const $ = i => document.getElementById(i); let R = {}, apercu;
 async function api(u, d) { const r = await fetch(u, d && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }); const j = await r.json().catch(() => ({})); if (r.status === 401) { porte(); throw 0; } return Object.assign(j, { ok: r.ok }); }
 function porte() { $("porte").hidden = false; $("tout").hidden = true; $("resume").textContent = "Réglages de l'appareil"; visage({ avatar: "simple" }); $("mdp").focus(); }
@@ -57,17 +61,27 @@ async function charger() {
   R = await api("/api/reglages"); $("porte").hidden = true; $("tout").hidden = false;
   liste($("micro"), R.micros, R.micro); liste($("enceinte"), R.enceintes, R.enceinte);
   for (const k of ["volume", "vitesse", "expressivite", "nuit_debut", "nuit_fin", "avatar", "couleur", "maj_canal"]) { $(k).value = R[k]; sortie($(k)); }
-  $("maj_auto").checked = R.maj_auto; visage(R); maison(); etat();
+  $("maj_auto").checked = R.maj_auto; visage(R); maison(); etat(); cadrans();
 }
+let apercus = [];
+function cadrans() {
+  if (!apercus.length) for (const [k, n] of Object.entries(CADRANS)) {
+    const b = $("cadrans").appendChild(document.createElement("button")), v = b.appendChild(document.createElement("span")); b.append(n); b.dataset.k = k; v.ariaHidden = "true";
+    apercus.push(creerCadran(v, k)); b.onclick = async () => { await api("/api/reglages", { cadran: k }); R.cadran = k; cadrans(); };
+  }
+  for (const b of $("cadrans").children) b.setAttribute("aria-pressed", b.dataset.k === R.cadran);
+  apercus.forEach(a => a.battre(new Date()));
+}
+setInterval(() => apercus.forEach(a => a.battre(new Date())), 10000);
 function maison() {
-  $("etatmaison").textContent = R.maison ? "Reliée. Gustavo voit les pièces et les appareils de Home Assistant." : !R.maison_prete ? "Home Assistant démarre. Cette page se met à jour toute seule." : new URLSearchParams(location.search).get("maison") ? "La liaison n'a pas abouti. Réessaie." : "Première fois : crée ton compte, ajoute tes appareils, puis reviens ici relier Gustavo.";
+  $("etatmaison").textContent = R.maison ? "Reliée. Gustav0 voit les pièces et les appareils de Home Assistant." : !R.maison_prete ? "Home Assistant démarre. Cette page se met à jour toute seule." : new URLSearchParams(location.search).get("maison") ? "La liaison n'a pas abouti. Réessaie." : "Première fois : crée ton compte, ajoute tes appareils, puis reviens ici relier Gustav0.";
   $("creer").hidden = $("relier").hidden = R.maison || !R.maison_prete; $("delier").hidden = $("ouvrir").hidden = !R.maison;
   if (!R.maison && !R.maison_prete) setTimeout(async () => { const r = await api("/api/reglages").catch(() => 0); if (r) { R.maison = r.maison; R.maison_prete = r.maison_prete; maison(); } }, 5000);
 }
 let minuterie;
 async function etat() {
   clearTimeout(minuterie); let a;
-  try { a = await api("/api/appareil"); } catch (e) { if (e !== 0) { $("resume").textContent = "Gustavo redémarre"; minuterie = setTimeout(etat, 3000); } return; }
+  try { a = await api("/api/appareil"); } catch (e) { if (e !== 0) { $("resume").textContent = "Gustav0 redémarre"; minuterie = setTimeout(etat, 3000); } return; }
   if (R.id && R.id !== a.id) return location.reload(); R.id = a.id;
   $("resume").textContent = `Version ${a.version}` + (a.id === "carte" ? ", celle de la carte SD" : ` (${a.id})`);
   const m = a.maj, occupe = ["recherche", "installation"].includes(m.etat) || attente > Date.now() / 1000 && !(m.date >= demande);
@@ -79,7 +93,7 @@ async function etat() {
 }
 let demande = 0, attente = 0;
 $("maj").onclick = async () => { demande = Math.floor(Date.now() / 1000); attente = demande + 60; $("maj").disabled = true; $("etatmaj").textContent = "Recherche en cours."; await api("/api/demande", { action: "maj" }); setTimeout(etat, 1500); };
-for (const [k, q] of [["redemarrer", "Redémarrer Gustavo ?"], ["eteindre", "Éteindre Gustavo ? Il faudra le débrancher puis le rebrancher pour le rallumer."]]) $(k).onclick = () => confirm(q) && api("/api/demande", { action: k });
+for (const [k, q] of [["redemarrer", "Redémarrer Gustav0 ?"], ["eteindre", "Éteindre Gustav0 ? Il faudra le débrancher puis le rebrancher pour le rallumer."]]) $(k).onclick = () => confirm(q) && api("/api/demande", { action: k });
 $("porte").onsubmit = async e => { e.preventDefault(); const r = await api("/api/entrer", { mdp: $("mdp").value }); if (r.ok) { $("mdp").value = ""; $("refus").textContent = ""; charger(); } else $("refus").textContent = r.erreur; };
 $("secret").onsubmit = async e => { e.preventDefault(); const r = await api("/api/mdp", { ancien: $("ancien").value, nouveau: $("nouveau").value }); if (r.ok) { e.target.reset(); $("secretdit").textContent = ""; porte(); } else $("secretdit").textContent = r.erreur; };
 $("creer").onclick = $("ouvrir").onclick = () => open("http://" + location.hostname + ":8123", "_blank");

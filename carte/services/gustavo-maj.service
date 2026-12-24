@@ -1,5 +1,5 @@
 [Unit]
-Description=Gustavo (recherche de mise à jour)
+Description=Gustav0 (recherche de mise à jour)
 After=network-online.target gustavo.service
 
 [Service]

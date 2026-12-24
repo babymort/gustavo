@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>Préparer la carte de Gustavo</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><title>Préparer la carte de Gustav0</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:"Space Grotesk";src:url(data:font/ttf;base64,__POLICE__);font-weight:300 700}
 :root{color-scheme:light dark;--fond:#f4f4f5;--carte:#fff;--texte:#171717;--second:#5c5c63;--bord:rgba(0,0,0,.12);--ambre:#8f4f10;--sur:#fff;--champ:#f4f4f5;--oeil:#f0b378}
 @media(prefers-color-scheme:dark){:root{--fond:#0b0b0d;--carte:#161618;--texte:#f2f2f4;--second:#a1a1a8;--bord:rgba(255,255,255,.12);--ambre:#f0b378;--sur:#1a1206;--champ:#232327}}
 *{box-sizing:border-box;margin:0}body{background:var(--fond);color:var(--texte);font:16px/1.5 system-ui,sans-serif;padding:40px 16px 64px}
 main{max-width:600px;margin:auto}h1,h2{font-family:"Space Grotesk",sans-serif;font-weight:500;line-height:1.2}h1{font-size:32px;margin:16px 0 8px}h2{font-size:20px;margin-bottom:8px}
-.yeux{display:flex;gap:12px}.yeux i{width:20px;height:28px;border-radius:50%;background:var(--oeil)}
+.logo{height:64px;fill:var(--ambre)}
 section{background:var(--carte);border:1px solid var(--bord);border-radius:16px;padding:24px;margin-top:16px}p,li{color:var(--second)}ol{padding-left:20px}li{margin-top:8px}b{color:var(--texte);font-weight:500}a{color:var(--ambre)}
 label{display:block;margin:16px 0 4px;font-size:15px}input:not([type=checkbox]),button{font:inherit;color:inherit;width:100%;min-height:48px;border-radius:10px;border:1px solid var(--bord);background:var(--champ);padding:0 12px}
 .case{display:flex;gap:12px;align-items:center;min-height:44px}.case input{width:20px;height:20px;accent-color:var(--ambre)}small{display:block;color:var(--second);font-size:14px;margin-top:4px}
 button{margin-top:12px;font-weight:500;cursor:pointer}button.fort{background:var(--ambre);color:var(--sur);border-color:transparent;margin-top:24px}:focus-visible{outline:2px solid var(--ambre);outline-offset:2px}
 #etat{margin-top:16px;color:var(--texte)}#etat.erreur{color:#c62828}@media(prefers-color-scheme:dark){#etat.erreur{color:#ff8a80}}[hidden]{display:none!important}
 </style></head><body><main>
-<div class="yeux" aria-hidden="true"><i></i><i></i></div><h1>Préparer la carte de Gustavo</h1><p>Pour Raspberry Pi 4 B. Rien n'est envoyé sur Internet : tout se passe dans cette page.</p>
+<svg class="logo" viewBox="14 2 72 96" aria-hidden="true"><path fill-rule="evenodd" d="M50 4C71.08 4 84 21.48 84 50C84 78.52 71.08 96 50 96C28.92 96 16 78.52 16 50C16 21.48 28.92 4 50 4ZM50 15.2C63.7 15.2 72.8 29 72.8 50C72.8 71 63.7 84.8 50 84.8C36.3 84.8 27.2 71 27.2 50C27.2 29 36.3 15.2 50 15.2Z"/><path d="M37 40a4 4 0 0 1 8 0v10a4 4 0 0 1-8 0Z"/><path d="M55 40a4 4 0 0 1 8 0v10a4 4 0 0 1-8 0Z"/></svg><h1>Préparer la carte de Gustav0</h1><p>Pour Raspberry Pi 4 B. Rien n'est envoyé sur Internet : tout se passe dans cette page.</p>
 <section><h2>1. Flasher le système</h2><ol>
 <li>Installe et ouvre <a href="https://www.raspberrypi.com/software/" target="_blank" rel="noreferrer">Raspberry Pi Imager</a>, puis branche la carte SD.</li>
 <li>Choisis <b>Raspberry Pi 4</b>, puis <b>Raspberry Pi OS (other)</b> et <b>Raspberry Pi OS Lite (64-bit)</b>, sans « Legacy ».</li>
@@ -23,14 +23,14 @@ button{margin-top:12px;font-weight:500;cursor:pointer}button.fort{background:var
 <form id="f"><section><h2>2. Tes réglages</h2>
 <label for="wifi">Nom du Wi-Fi</label><input id="wifi" autocomplete="off" spellcheck="false" maxlength="32"><small>Laisse vide si tu branches un câble réseau.</small>
 <label for="cle">Mot de passe du Wi-Fi</label><input id="cle" type="password" autocomplete="off">
-<label for="mdp">Mot de passe de Gustavo</label><input id="mdp" type="password" autocomplete="new-password" minlength="10" required><small>À inventer, 10 caractères au moins. Il protège les réglages.</small>
+<label for="mdp">Mot de passe de Gustav0</label><input id="mdp" type="password" autocomplete="new-password" minlength="10" required><small>À inventer, 10 caractères au moins. Il protège les réglages.</small>
 <label for="mdp2">Le même, encore une fois</label><input id="mdp2" type="password" autocomplete="new-password" required>
 <label class="case"><input id="ssh" type="checkbox" checked>Autoriser le dépannage à distance sur ton réseau (SSH)</label></section>
 <section><h2>3. Écrire sur la carte</h2>
 <div id="direct"><p>Choisis le lecteur <b>bootfs</b> quand la fenêtre s'ouvre.</p><button class="fort" value="carte">Écrire sur la carte</button></div>
 <button id="zip" value="zip">Télécharger les fichiers à la place</button><small>Ouvre le fichier téléchargé, puis copie tout son contenu dans <b>bootfs</b>. Accepte de remplacer les fichiers.</small>
 <p id="etat" role="status"></p></section></form>
-<section><h2>4. Démarrer</h2><ol><li>Éjecte la carte et mets-la dans le Raspberry éteint.</li><li>Branche l'écran, le micro USB, l'enceinte, puis l'alimentation.</li><li>L'écran affiche les étapes. Quand l'horloge apparaît, Gustavo est prêt.</li><li>Sur ton téléphone, ouvre <b>http://gustavo.local</b> pour le régler et relier la maison.</li></ol></section>
+<section><h2>4. Démarrer</h2><ol><li>Éjecte la carte et mets-la dans le Raspberry éteint.</li><li>Branche l'écran, le micro USB, l'enceinte, puis l'alimentation.</li><li>L'écran affiche les étapes. Quand l'horloge apparaît, Gustav0 est prêt.</li><li>Sur ton téléphone, ouvre <b>http://gustavo.local</b> pour le régler et relier la maison.</li></ol></section>
 </main><script>
 const FICHIERS = __FICHIERS__;
 const $ = i => document.getElementById(i), enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -63,7 +63,7 @@ async function fichiers() {
     "access-points": { [wifi]: cle ? { password: await pbkdf2(cle, enc.encode(wifi), 4096, "SHA-1", 256) } : {} } } };
   const systeme = {
     hostname: "gustavo", manage_etc_hosts: true, timezone: "Europe/Paris", ssh_pwauth: $("ssh").checked,
-    users: [{ name: "gustavo", gecos: "Gustavo", groups: "users,adm,sudo,audio,video,render,input,netdev,plugdev", shell: "/bin/bash", lock_passwd: false, passwd: linux }],
+    users: [{ name: "gustavo", gecos: "Gustav0", groups: "users,adm,sudo,audio,video,render,input,netdev,plugdev", shell: "/bin/bash", lock_passwd: false, passwd: linux }],
     bootcmd: ["systemctl mask --now userconfig.service || true"],
     runcmd: ["systemctl disable --now getty@tty1.service || true", ...($("ssh").checked ? ["systemctl enable --now ssh.service || true"] : []),
       "cp /boot/firmware/gustavo/carte/services/gustavo-installation.service /etc/systemd/system/", "systemctl daemon-reload",
@@ -92,7 +92,7 @@ function dire(t, erreur) { $("etat").textContent = t; $("etat").className = erre
 if (!window.showDirectoryPicker) { $("direct").hidden = true; $("zip").className = "fort"; }
 $("f").onsubmit = async e => {
   e.preventDefault();
-  if ($("mdp").value !== $("mdp2").value) { $("mdp2").focus(); return dire("Les deux mots de passe de Gustavo sont différents.", 1); }
+  if ($("mdp").value !== $("mdp2").value) { $("mdp2").focus(); return dire("Les deux mots de passe de Gustav0 sont différents.", 1); }
   if (enc.encode($("wifi").value).length > 32) { $("wifi").focus(); return dire("Ce nom de Wi-Fi est trop long.", 1); }
   const n = $("cle").value.length;
   if ($("wifi").value && n && (n < 8 || n > 63)) { $("cle").focus(); return dire("Un mot de passe de Wi-Fi compte entre 8 et 63 caractères.", 1); }

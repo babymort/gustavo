@@ -158,6 +158,7 @@ class Bouche:
     def synthese(self, texte):
         """→ (échantillons int16 mono, fréquence)"""
         from piper_tts import SynthesisConfig
+        texte = texte.replace("Gustav0", "Gustavo")          # s'écrit avec un zéro, se dit avec un o
         L = list(self.v.synthesize(texte, SynthesisConfig(length_scale=100 / self.c["vitesse"])))
         return (np.concatenate([c.audio_int16_array for c in L]), L[0].sample_rate) if L else (np.zeros(1, np.int16), 22050)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gustavo, le boîtier : écoute, comprend, répond, et sert l'écran et la page de réglages."""
+"""Gustav0, le boîtier : écoute, comprend, répond, et sert l'écran et la page de réglages."""
 import datetime
 import hashlib
 import hmac
@@ -22,6 +22,7 @@ DONNEES = os.environ.get("GUSTAVO_DONNEES", "/var/lib/gustavo")
 MODELES = os.environ.get("GUSTAVO_MODELES", "/opt/gustavo/modeles")
 MAJ = os.environ.get("GUSTAVO_MAJ", "/var/lib/gustavo-maj")
 AVATARS = ("visitor", "keeper", "sprout", "sentinel", "lantern", "flame", "warden", "simple")
+CADRANS = ("geant", "fin", "aiguilles", "regie", "pixel", "minimaliste")
 COULEURS = ("origine", "ambre", "bleu", "vert", "rose")
 
 
@@ -38,7 +39,7 @@ ID = os.path.basename(os.path.dirname(ICI))[:7]             # début du commit, 
 
 
 class Config(dict):
-    DEFAUT = dict(micro="", enceinte="", volume=70, vitesse=100, avatar="visitor", couleur="origine", expressivite=100,
+    DEFAUT = dict(micro="", enceinte="", volume=70, vitesse=100, avatar="visitor", cadran="geant", couleur="origine", expressivite=100,
                   maj_auto=True, maj_canal="main", nuit_debut="22:30", nuit_fin="07:00", ha_rafraichir="", ha_client="",
                   mdp_sel="", mdp="")
 
@@ -72,7 +73,7 @@ class Gustavo:
         self.abonnes, self.verrou = set(), threading.Lock()
         self.minuteurs = []                                 # [(fin, durée)]
         self.vue = dict(etat="veille", texte="", muet=False, micro=True, maison=maison.reliee, minuteurs=[],
-                        humeur="warm", version=ID)
+                        humeur="warm", version=ID, pret=False)
         self.pret = False
         self.regler()
         self.reveille = threading.Event()                   # écran touché
@@ -80,7 +81,7 @@ class Gustavo:
 
     def regler(self):
         """Reporte sur l'écran les réglages qui le concernent."""
-        self.montrer(nuit=[self.c["nuit_debut"], self.c["nuit_fin"]],
+        self.montrer(nuit=[self.c["nuit_debut"], self.c["nuit_fin"]], cadran=self.c["cadran"],
                      avatar={k: self.c[k] for k in ("avatar", "couleur", "expressivite")})
 
     # --- écran -------------------------------------------------------------
@@ -136,7 +137,7 @@ class Gustavo:
         return premier or ""
 
     def comprendre(self, texte, maintenant=None):
-        """→ (compris, phrase à dire). Dans l'ordre : Gustavo seul, la maison, un PC."""
+        """→ (compris, phrase à dire). Dans l'ordre : Gustav0 seul, la maison, un PC."""
         t = commandes.nettoyer(texte)
         if not t:
             return False, ""
@@ -182,7 +183,7 @@ class Gustavo:
         self.montrer(muet=bool(oui))
 
     def toucher(self):
-        """Écran touché : interrompt Gustavo s'il parle, sinon lui donne la parole."""
+        """Écran touché : interrompt Gustav0 s'il parle, sinon lui donne la parole."""
         if self.vue["etat"] == "veille":
             if self.vue["muet"]:
                 self.couper_micro(False)
@@ -194,7 +195,7 @@ class Gustavo:
 
     # --- boucle ------------------------------------------------------------
     def sonner(self):
-        """Annonce les minuteurs finis. → vrai si Gustavo a parlé."""
+        """Annonce les minuteurs finis. → vrai si Gustav0 a parlé."""
         finis = [d for f, d in self.minuteurs if f <= time.time()]
         if not finis:
             return False
@@ -223,7 +224,7 @@ class Gustavo:
         self.montrer(etat="veille", texte="")
 
     def ecouter(self, blocs):
-        """Boucle principale. Pendant que Gustavo parle, le son du micro est jeté : il ne s'entend pas lui-même."""
+        """Boucle principale. Pendant que Gustav0 parle, le son du micro est jeté : il ne s'entend pas lui-même."""
         blocs = iter(blocs)
         frais = time.monotonic()
         for b in blocs:
@@ -310,7 +311,8 @@ def appareil():
 
 def fabriquer_serveur(g, port=80, adresse=""):
     acces, etats = Acces(g.c), {}
-    types = {".html": "text/html; charset=utf-8", ".ttf": "font/ttf", ".js": "text/javascript; charset=utf-8"}
+    types = {".html": "text/html; charset=utf-8", ".ttf": "font/ttf", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
+             ".svg": "image/svg+xml"}
 
     class Page(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -348,7 +350,8 @@ def fabriquer_serveur(g, port=80, adresse=""):
             q = dict(urllib.parse.parse_qsl(u.query))
             if u.path == "/":
                 return self.fichier("ecran.html" if self.ecran() else "reglages.html")
-            if u.path in ("/SpaceGrotesk.ttf", "/avatar.js", "/visage.js", "/visi.js"):
+            if u.path in ("/SpaceGrotesk.ttf", "/Urbanist-200.woff2", "/PlexMono-500.woff2", "/Pixelify-500.woff2", "/icone.svg",
+                          "/avatar.js", "/visage.js", "/visi.js", "/cadrans.js", "/demarrage.js"):
                 return self.fichier(u.path[1:])
             if u.path == "/api/sante" and self.ecran():
                 return self.rendre(200, {"pret": g.pret, "id": ID, "occupe": g.vue["etat"] != "veille" or bool(g.minuteurs)})
@@ -361,7 +364,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
             if u.path == "/api/reglages":
                 import voix
                 return self.rendre(200, dict({k: g.c[k] for k in ("micro", "enceinte", "volume", "vitesse", "nuit_debut", "nuit_fin",
-                                                                   "avatar", "couleur", "expressivite", "maj_auto", "maj_canal")},
+                                                                   "avatar", "couleur", "expressivite", "cadran", "maj_auto", "maj_canal")},
                                              micros=voix.cartes("arecord"), enceintes=voix.cartes("aplay"),
                                              maison=g.maison.reliee, maison_prete=g.maison.repond(), muet=g.vue["muet"]))
             if u.path == "/maison/relier":
@@ -428,7 +431,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
             elif self.path == "/api/micro":
                 g.couper_micro(d.get("muet"))
             elif self.path == "/api/dire" and g.vue["etat"] == "veille":
-                threading.Thread(target=lambda: (g.dire("Bonjour, je suis Gustavo."), g.montrer(etat="veille", texte="")), daemon=True).start()
+                threading.Thread(target=lambda: (g.dire("Bonjour, je suis Gustav0."), g.montrer(etat="veille", texte="")), daemon=True).start()
             elif self.path == "/api/ordre":
                 return self.rendre(200, {"reponse": g.repondre(str(d.get("texte", ""))[:300])})
             elif self.path == "/api/mdp":
@@ -447,7 +450,7 @@ def fabriquer_serveur(g, port=80, adresse=""):
                     for k, bas, haut in (("volume", 0, 100), ("vitesse", 70, 140), ("expressivite", 0, 100)):
                         if k in d:
                             plus[k] = max(bas, min(haut, int(d[k])))
-                    for k, L in (("avatar", AVATARS), ("couleur", COULEURS), ("maj_canal", ("main", "beta")), ("maj_auto", (True, False))):
+                    for k, L in (("avatar", AVATARS), ("cadran", CADRANS), ("couleur", COULEURS), ("maj_canal", ("main", "beta")), ("maj_auto", (True, False))):
                         if k in d:
                             plus[k] = L[L.index(d[k])]
                     for k in ("nuit_debut", "nuit_fin"):
@@ -481,6 +484,7 @@ def principal():
     for f in (g.noms_maison, g.sans_micro):
         threading.Thread(target=f, daemon=True).start()
     g.pret = True
+    g.montrer(pret=True)
     g.ecouter(g.micro)
 
 

@@ -1,4 +1,4 @@
-"""Ce que Gustavo comprend seul, sans PC ni Internet : heure, date, minuteurs, volume, silence.
+"""Ce que Gustav0 comprend seul, sans PC ni Internet : heure, date, minuteurs, volume, silence.
 Le reste part vers Home Assistant (maison.py), puis plus tard vers GUSTAVE sur un PC."""
 import re
 import unicodedata
@@ -101,7 +101,7 @@ def dire_date(d):
 
 
 def comprendre(texte, d):
-    """Texte nettoyé → (action, valeur) ou None si ce n'est pas pour Gustavo seul. d = maintenant."""
+    """Texte nettoyé → (action, valeur) ou None si ce n'est pas pour Gustav0 seul. d = maintenant."""
     t = sans_accents(texte).replace("-", " ")
     brut = texte.replace("-", " ")
     if re.fullmatch(r"(?:stop|arrete(?: toi)?|tais toi|silence|chut|laisse tomber|rien|merci)(?: gustav[eo])?", t):
@@ -117,7 +117,7 @@ def comprendre(texte, d):
         return "dire", dire_heure(d)
     if re.search(r"\bquel jours?\b|\bquelle (?:est la )?date\b|\bon est le combien\b", t):
         return "dire", dire_date(d)
-    # « baisse le son de la télé » est pour la maison, « baisse le son » pour Gustavo.
+    # « baisse le son de la télé » est pour la maison, « baisse le son » pour Gustav0.
     m = re.fullmatch(r"(monte|augmente|baisse|diminue|mets|regle) (?:un peu )?(?:le )?(?:son|volume)(?: (?:a|de) (.+?)(?: ?(?:%|pourcent|pour cent))?)?", t)
     if m:
         n = nombre(re.sub(r"^.* (?:à|a|de) ", "", brut).replace("pour cent", "").replace("pourcent", "").replace("%", "").split()) if m[2] else None
@@ -133,5 +133,5 @@ def comprendre(texte, d):
     if re.fullmatch(r"(?:coupe|desactive|arrete|eteins) (?:le|ton) micro", t):
         return "micro_couper", None
     if re.search(r"\b(?:qui es tu|t'es qui|comment tu t'appelles)\b", t):
-        return "dire", "Je suis Gustave, l'assistant de Gustavo. Je m'occupe de la maison, de l'heure et des minuteurs."
+        return "dire", "Je suis Gustave, l'assistant de Gustav0. Je m'occupe de la maison, de l'heure et des minuteurs."
     return None

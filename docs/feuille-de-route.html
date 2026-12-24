@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gustav0 — Feuille de route</title>
+<meta name="claude:search" content="Feuille de route à cocher de Gustav0, un assistant de bureau sur Raspberry Pi : phases, étapes livrées et à faire, effort conseillé, recherche et filtres. Page sombre à accent ambre, listes numérotées.">
+<style>
+:root{color-scheme:dark;--f:#1b1b1b;--c:#232323;--b:#343434;--t:#f2efe9;--a:#a39e96;--o:#f0b378;--v:#7fd18b;--j:#e8c46a}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+header{padding:48px 20px 10px;max-width:860px;margin:auto}
+h1{font:800 44px/1.05 "Archivo","IBM Plex Sans",system-ui,sans-serif;margin:0 0 12px;letter-spacing:-.5px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}h1 b{color:var(--o);font-weight:800;display:inline-flex;align-items:center}
+h1 svg{height:.8em;margin:0 0 0 .02em;fill:var(--o)}
+.sous{color:var(--a);max-width:600px;margin:0}.sous b{color:var(--t)}
+.prog{display:flex;align-items:center;gap:14px;margin:26px 0 8px;font:13px "IBM Plex Mono",monospace;color:var(--a)}
+.barre{flex:1;height:5px;background:var(--b);border-radius:9px;overflow:hidden}.barre i{display:block;height:100%;background:var(--o);border-radius:9px}
+.filtres{position:sticky;top:0;z-index:5;background:rgba(27,27,27,.94);backdrop-filter:blur(8px);padding:8px 20px;border-bottom:1px solid var(--b)}
+.filtres div{max-width:860px;margin:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button{background:transparent;color:var(--a);border:1px solid var(--b);border-radius:20px;padding:6px 13px;cursor:pointer;font:12px "IBM Plex Mono",monospace}
+button.on{color:#1b1b1b;background:var(--o);border-color:var(--o)}
+input{background:var(--c);border:1px solid var(--b);color:var(--t);border-radius:20px;padding:6px 12px;font:inherit;font-size:16px;flex:1;min-width:150px}
+main{max-width:860px;margin:auto;padding:4px 20px 60px}
+.phase{margin-top:30px}.ph{display:flex;justify-content:space-between;gap:12px;font:700 12.5px "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--a);margin:0 0 6px}
+.ph b{color:var(--t);font-weight:700}.ph span:last-child{white-space:nowrap}.phase>p{color:var(--a);font-size:13px;margin:0 0 10px}
+.liste{border:1px solid var(--b);border-radius:12px;background:var(--c);overflow:hidden}
+.it{display:grid;grid-template-columns:44px 1fr auto;gap:4px 12px;padding:16px;border-top:1px solid var(--b)}.it:first-child{border-top:0}
+.no{font:13px "IBM Plex Mono",monospace;color:var(--a);padding-top:2px}
+.cat{font:600 11.5px "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--o);margin-right:8px}
+.ti{font-weight:700}.fait .ti{text-decoration:line-through;text-decoration-thickness:1.5px;color:#cfcac2}
+.it p{grid-column:2/4;margin:2px 0 0;color:var(--a);font-size:13.5px}.it p em{font-style:normal;color:#cfcac2}
+.et{font:12px "IBM Plex Mono",monospace;border:1px solid var(--b);border-radius:20px;padding:1px 9px;height:fit-content;white-space:nowrap;color:var(--a)}
+.et.livre{color:var(--v);border-color:var(--v)}.et.partie{color:var(--j);border-color:var(--j)}.et.toi{color:var(--o);border-color:var(--o)}
+.dl{display:block;text-align:center;text-decoration:none;background:var(--o);color:#1a1612;border-radius:14px;padding:16px;margin:22px 0 8px;font:700 17px "Archivo",system-ui,sans-serif}
+.dl small{display:block;font:500 13px system-ui,sans-serif;margin-top:4px}
+.dls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:0 0 8px}
+.dls a{display:block;text-align:center;text-decoration:none;border:1px solid var(--b);color:var(--t);border-radius:12px;padding:9px;font-weight:600;font-size:13.5px}
+.dls a small{display:block;color:var(--a);font-weight:400;font-size:12px}
+.suite{border:1px solid var(--o);border-radius:12px;padding:14px 16px;margin:14px 0 0}.suite b{color:var(--o)}
+:focus-visible{outline:2px solid var(--o);outline-offset:2px}
+footer{color:var(--a);text-align:center;font:12px "IBM Plex Mono",monospace;padding:20px}
+@media(max-width:560px){h1{font-size:34px}.it{grid-template-columns:32px 1fr}.et{grid-column:2;justify-self:start}.it p{grid-column:2}}
+</style></head><body>
+<header>
+<h1><b aria-label="Gustav0"><span aria-hidden="true">Gustav</span><svg viewBox="14 2 72 96" aria-hidden="true"><path fill-rule="evenodd" d="M50 4C71.08 4 84 21.48 84 50C84 78.52 71.08 96 50 96C28.92 96 16 78.52 16 50C16 21.48 28.92 4 50 4ZM50 16.5C62.9 16.5 71.5 29.9 71.5 50C71.5 70.1 62.9 83.5 50 83.5C37.1 83.5 28.5 70.1 28.5 50C28.5 29.9 37.1 16.5 50 16.5Z"/><path d="M36 39.5a4.5 4.5 0 0 1 9 0v11a4.5 4.5 0 0 1-9 0ZM55 39.5a4.5 4.5 0 0 1 9 0v11a4.5 4.5 0 0 1-9 0Z"/></svg></b> <span>— feuille de route</span></h1>
+<p class="sous"><b>Hiver 2026 : un assistant à soi, posé sur le bureau.</b> Une horloge qui s'éveille, un avatar, la maison à la voix, des réglages depuis n'importe quel appareil du réseau. Une ligne barrée est livrée.</p>
+<div class="prog" id="prog"></div>
+<a class="dl" href="https://claude.ai/artifact/3iD95sBC5v3zheMhBrPW9b">Voir les maquettes<small>Écran de Gustav0 et page web de réglages, validées le 24 décembre</small></a>
+<div class="dls">
+<a href="https://github.com/babymort/gustavo">Code source<small>GitHub · 0.3 stable, 0.4 en beta</small></a>
+<a href="https://github.com/babymort/gustavo/tree/beta">Branche beta<small>les essais arrivent ici d'abord</small></a>
+<a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager<small>pour flasher la carte SD</small></a>
+</div>
+<p class="suite"><b>Prochaine étape :</b> pages à glisser et commandes tactiles (C2, C3). Effort conseillé : élevé. Avant ou en parallèle, le premier démarrage sur ton Pi (A4), effort faible.</p>
+</header>
+<div class="filtres"><div id="filtres"></div></div>
+<main id="main"></main>
+<footer>mise à jour le 24 décembre 2026 · branche beta d'abord · rien sur main sans ton « publie » · aucune modification du dépôt de Gustave</footer>
+<script>
+// [phase, titre, résumé, [[titre, état + description, catégorie, effort]]]   ✅ livré · 🟡 en partie · ⏳ par toi · sinon à faire
+const P=[
+["A","Le socle","Tout ce qui doit marcher avant d'embellir. Le premier essai sur le vrai Pi décide jusqu'où pousser les animations.",[
+["A1 · Logiciel de base","✅ Écran horloge, écoute et parole dans le boîtier, minuteurs, volume, ordres transmis à Home Assistant. Compris 11 ordres sur 11 avec une voix de synthèse.","Système","élevé"],
+["A2 · Avatar Visi","✅ Visi (MIT) intégré : il écoute, réfléchit, parle au rythme de la voix, hésite quand il n'a pas compris. Finesse adaptée à la puissance, visage simple en secours.","Avatar","élevé"],
+["A3 · Mises à jour depuis GitHub","✅ Dès que le réseau revient, puis toutes les 6 heures. Une version qui ne démarre pas s'annule seule. Dépôt public babymort/gustavo, branches main et beta.","Système","élevé"],
+["A4 · Premier démarrage sur le Pi 4 B","⏳ Flasher, préparer la carte, brancher écran, micro et enceinte. Une photo de l'écran suffit pour la suite.","Essai","faible"],
+["A5 · Valider les maquettes","✅ Validées le 24/12 : écran, cadrans, démarrage, accueil web, éditeur d'écran.","Design","faible"],
+["A6 · Corrections après essai","Fluidité de Visi, température, sensibilité du micro, vraie voix dans une vraie pièce.","Essai","moyen"]]],
+["B","Identité","Gustav0 doit être reconnaissable à l'écran, sur le web et à l'oreille.",[
+["B1 · Logos","✅ Icône (le 0 et ses deux yeux) et nom complet, en SVG et PNG, fond clair, fond sombre et une couleur.","Design","moyen"],
+["B2 · Le nom Gustav0 partout","✅ Fait (beta, 24/12) : écran, page web, page de préparation, messages, icône d'onglet. À l'oral il se dit « Gustavo ». Les adresses gustavo.local et babymort/gustavo ne changent pas.","Design","faible"],
+["B3 · Démarrage animé","✅ Fait (beta, 24/12) : le 0 dort pendant le chargement, ouvre les yeux quand la voix est prête, dit son nom, puis ses yeux deviennent les deux points de l'horloge. Fluidité à vérifier sur le Pi.","Animation","moyen"],
+["B4 · Installation illustrée","Une barre d'avancement avec le logo, à la place du texte brut.","Design","moyen"],
+["B5 · Sons maison","Signature courte pour le réveil, le oui, l'erreur et la fin d'un minuteur.","Son","faible"]]],
+["C","L'écran","Ce que tu regardes toute la journée.",[
+["C1 · Six cadrans","✅ Fait (beta, 24/12) : géant, fin, aiguilles, régie (25 images par seconde), pixel, minimaliste. Choix avec aperçu dans la page web, changement immédiat, version nuit de chacun.","Écran","moyen"],
+["C2 · Pages à glisser","Horloge, météo, agenda, maison, musique. Retour seul à l'horloge.","Écran","élevé"],
+["C3 · Commandes tactiles","Lampes, volets et scènes de la maison sous le doigt.","Maison","moyen"],
+["C4 · Minuteurs en grand","Un anneau qui se vide, plusieurs minuteurs nommés.","Écran","faible"],
+["C5 · Écran selon l'heure","Matin : météo et journée. Soir : lumières. Nuit : presque noir.","Écran","moyen"],
+["C6 · Cadre photo","Tes photos quand il est au repos.","Écran","faible"]]],
+["D","Personnalité","Sans l'IA Gustave pour l'instant : seulement ce que l'appareil fait seul.",[
+["D1 · Vie au repos","Il cligne des yeux, bâille le soir, dort la nuit.","Avatar","moyen"],
+["D2 · Voix au choix","Plusieurs voix françaises à écouter avant de choisir.","Son","faible"],
+["D3 · Humeurs et saisons","Bonnet à Noël, réaction à la météo ou à ton anniversaire.","Avatar","moyen"]]],
+["E","Page web de réglages","Depuis un téléphone ou un PC du réseau, à l'adresse gustavo.local.",[
+["E1 · Réglages par le réseau","✅ Avatar, voix, maison, nuit, mises à jour, redémarrage, mot de passe.","Web","moyen"],
+["E2 · Refonte complète","Accueil avec l'écran en direct, puis une page par thème.","Web","élevé"],
+["E3 · Éditeur d'écran","Choisir le cadran, déplacer et masquer les blocs, l'appareil change en direct.","Web","élevé"],
+["E4 · Appli sur le téléphone","Icône Gustav0 sur l'écran d'accueil, ouverture en plein écran.","Web","faible"],
+["E5 · Sauvegarde et restauration","Un fichier pour tout retrouver sur une nouvelle carte.","Web","faible"],
+["E6 · Diagnostic","Test du micro, de l'enceinte et du réseau, avec quoi faire si ça échoue.","Web","moyen"]]],
+["F","Connexion","Le but : flasher, allumer, choisir sa box sur le téléphone. Rien d'autre.",[
+["F1 · Changer de Wi-Fi","Depuis la page web, sans refaire la carte.","Réseau","moyen"],
+["F2 · Wi-Fi par téléphone","Gustav0 crée son propre réseau, affiche un QR code et te laisse choisir ta box.","Réseau","élevé"],
+["F3 · Premier réveil guidé","Il se présente, teste micro et enceinte, te fait choisir son visage.","Réseau","moyen"],
+["F4 · Image prête à flasher","Un seul fichier, fabriqué automatiquement à chaque version. Plus de page de préparation.","Système","élevé"]]],
+["G","Quotidien","",[
+["G1 · Réveil et rappels","« Réveille-moi à 7 h », lumière qui monte doucement.","Quotidien","moyen"],
+["G2 · Routines","« Bonne nuit » éteint tout, baisse les volets, règle le réveil.","Maison","moyen"],
+["G3 · Courses et notes","Dictées à la voix, lues sur le téléphone.","Quotidien","faible"],
+["G4 · Musique","Pochette, lecture et volume, à l'écran et à la voix.","Quotidien","moyen"]]],
+["H","Régie","Gustav0 sur un plateau.",[
+["H1 · Mode tournage","Tally rouge ou vert en plein écran, timecode, micro coupé d'office.","Régie","moyen"],
+["H2 · Mode pause","Le compte à rebours de 15 minutes de LUDO XIII.","Régie","faible"]]],
+["J","L'objet","Après l'essai, une fois l'écran choisi : ses dimensions décident de la coque.",[
+["J1 · Coque sur mesure","Modèle 3D à imprimer, inspiré du 0 du logo.","Objet","élevé"],
+["J2 · Bouton micro physique","Une coupure réelle, avec voyant.","Objet","faible"],
+["J3 · Anneau lumineux","Écoute, réponse et tally visibles de loin.","Objet","moyen"],
+["J4 · Capteur de présence","L'écran s'allume quand tu approches.","Objet","faible"],
+["J5 · Molette et servos","Volume et navigation au doigt, tête qui se tourne.","Objet","élevé"]]],
+["K","Gustave, l'IA d'OS XIII","En pause : on attend la fin du chantier Gustave dans XIII OS.",[
+["K1 · Brancher Gustave","Vraie conversation dès qu'un PC du réseau fait tourner Gustave.","IA","élevé"],
+["K2 · Plusieurs PC","Le plus rapide répond, les autres prennent les tâches longues.","IA","élevé"]]],
+["Z","Vérification de fin de saison","",[
+["ZZ · Grand audit","Fluidité, zéro plantage, lisibilité, accessibilité, sécurité, textes, tous les skills. Puis « publie ».","Fiabilité","élevé"]]]
+];
+const tous=P.flatMap(p=>p[3]);let cat="Tout",q="";
+const etat=d=>/^✅/.test(d)?["livre","✓ livré"]:/^🟡/.test(d)?["partie","en partie"]:/^⏳/.test(d)?["toi","par toi"]:["","à faire"];
+const propre=d=>d.replace(/^(✅|🟡|⏳)\s*/,"");
+const faits=tous.filter(i=>etat(i[1])[0]=="livre").length;
+document.getElementById("prog").innerHTML=`<span>${faits} / ${tous.length} livrées</span><span class="barre"><i style="width:${Math.round(100*faits/tous.length)}%"></i></span>`;
+const cats=["Tout","À faire","Livrées"];
+const garde=i=>cat=="Tout"||(cat=="Livrées")==(etat(i[1])[0]=="livre");
+function filtres(){const f=document.getElementById("filtres");f.innerHTML="";
+cats.forEach(c=>{const b=document.createElement("button");b.textContent=c;b.className=c==cat?"on":"";b.onclick=()=>{cat=c;filtres();rendu()};f.append(b)});
+const i=document.createElement("input");i.id="recherche";i.placeholder="Rechercher…";i.setAttribute("aria-label","Rechercher une étape");i.value=q;i.oninput=e=>{q=e.target.value.toLowerCase();rendu()};f.append(i)}
+function rendu(){let n=0;document.getElementById("main").innerHTML=P.map(p=>{const its=p[3].map(i=>[i,++n]).filter(([i])=>garde(i)&&(!q||(i[0]+i[1]+i[2]).toLowerCase().includes(q)));
+if(!its.length)return"";const f=p[3].filter(i=>etat(i[1])[0]=="livre").length;
+return`<section class="phase"><div class="ph"><span>Phase ${p[0]} · <b>${p[1]}</b></span><span>${f} / ${p[3].length}</span></div>${p[2]?`<p>${p[2]}</p>`:""}<div class="liste">${its.map(([i,k])=>{const e=etat(i[1]);
+return`<div class="it ${e[0]=="livre"?"fait":""}"><span class="no">${String(k).padStart(2,"0")}</span><span><span class="cat">${i[2]}</span><span class="ti">${i[0]}</span></span><span class="et ${e[0]}">${e[1]}</span><p>${propre(i[1])}${e[0]=="livre"?"":` <em>Effort ${i[3]}.</em>`}</p></div>`}).join("")}</div></section>`}).join("")||'<p class="phase">Aucune étape ne correspond.</p>'}
+filtres();rendu();
+</script></body></html>

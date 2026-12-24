@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mises à jour de Gustavo depuis son dépôt GitHub, et demandes de la page web (redémarrer, éteindre). Lancé par root.
+"""Mises à jour de Gustav0 depuis son dépôt GitHub, et demandes de la page web (redémarrer, éteindre). Lancé par root.
   maj.py              vérifie, et installe si les mises à jour automatiques sont actives
   maj.py --demandes   traite les demandes de la page web
 Une version qui ne démarre pas est retirée toute seule : l'ancienne revient et la mauvaise n'est plus essayée."""
@@ -168,7 +168,7 @@ def attendre(quoi, secondes):
 def installer(sha):
     avant = actuelle()
     if not attendre(lambda s: not s.get("occupe"), 900):
-        raise Echec("Gustavo est occupé. Nouvel essai plus tard.")
+        raise Echec("Gustav0 est occupé. Nouvel essai plus tard.")
     etat(etat="installation", message="Installation en cours.")
     neuf = preparer(sha)
     try:
@@ -203,13 +203,13 @@ def _mettre_a_jour(force):
         etat(etat="recherche", message="Recherche en cours.")
         sha = derniere(canal)
         if os.path.basename(actuelle()) == sha:
-            return etat(etat="a_jour", message="Gustavo est à jour.")
+            return etat(etat="a_jour", message="Gustav0 est à jour.")
         if not force and lire(os.path.join(ETAT, "refusee")) == sha:
-            return etat(etat="erreur", message="La dernière version ne démarrait pas ici. Gustavo attend la suivante.")
+            return etat(etat="erreur", message="La dernière version ne démarrait pas ici. Gustav0 attend la suivante.")
         if not force and not c.get("maj_auto", True):
             return etat(etat="disponible", message="Une mise à jour est disponible.")
         installer(sha)
-        return etat(etat="a_jour", message="Gustavo vient de se mettre à jour.")
+        return etat(etat="a_jour", message="Gustav0 vient de se mettre à jour.")
     except Echec as e:
         return etat(etat="erreur", message=str(e))
     except Exception as e:

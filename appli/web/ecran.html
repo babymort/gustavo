@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>Gustavo</title><meta name="viewport" content="width=device-width">
+<html lang="fr"><head><meta charset="utf-8"><title>Gustav0</title><link rel="icon" href="/icone.svg"><meta name="viewport" content="width=device-width">
 <style>
 @font-face{font-family:"Space Grotesk";src:url(/SpaceGrotesk.ttf);font-weight:300 700}
 :root{--fond:#0b0b0d;--texte:#f2f2f4;--second:#98989f;--ambre:#f0b378;--leve:#1c1c1f;--courbe:cubic-bezier(.2,.8,.2,1);--u:min(1vw,1.7vh)}
@@ -7,16 +7,13 @@
 html,body{height:100%;overflow:hidden;background:var(--fond);color:var(--texte);font-family:"Space Grotesk",sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
 body.nuit{--texte:#8a6a4a;--second:#6f5a45;--ambre:#a8794c}
 #scene{position:fixed;inset:0;cursor:none}
-#horloge{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .25s var(--courbe),transform .45s var(--courbe)}
-#heure{display:flex;align-items:center;font-size:calc(var(--u)*30);line-height:.86;font-weight:500;letter-spacing:.015em;font-variant-numeric:tabular-nums}
-#heure span{min-width:1.27em}#h{text-align:right}
-#points{display:flex;flex-direction:column;gap:.2em;margin:.04em .11em 0 .13em}
-#points i{width:.105em;height:.105em;border-radius:50%}.avec-visi #points i{background:var(--ambre)}
+.cadran{transition:opacity .25s var(--courbe),transform .45s var(--courbe),background-color .6s}
+.reveille .cadran,.endormi .cadran{opacity:0}.reveille .cadran{transform:scale(.97)}
 .visi{position:absolute;opacity:0;transform:translateY(6%) scale(.9);transition:opacity .35s var(--courbe),transform .5s var(--courbe)}.reveille .visi{opacity:1;transform:none}.visi canvas{display:block;transform-origin:0 0}
-#date{margin-top:calc(var(--u)*4.4);font-size:calc(var(--u)*4.2);color:var(--second)}
-#date::first-letter{text-transform:uppercase}
-#minuteur{margin-top:calc(var(--u)*2);height:1.3em;font-size:calc(var(--u)*4.2);color:var(--ambre);font-variant-numeric:tabular-nums}
-.reveille #horloge{opacity:0;transform:scale(.97)}
+.centre{position:absolute;left:50%;top:43%;visibility:hidden}.centre i{display:block;width:12px;height:12px}
+.endormi .oeil,body:not(.reveille) .sans-points .oeil{opacity:0}.oeil{transition:opacity .2s}
+#reveil{position:absolute;inset:0;display:grid;place-items:center}#reveil svg{width:min(74vw,130vh);overflow:visible}
+#reveil .lettres{fill:var(--texte);opacity:0}#reveil .zero{fill:var(--ambre)}#reveil .oeil1,#reveil .oeil2{transform-box:fill-box;transform-origin:center;transform:scaleY(.2)}#reveil i{position:fixed;border-radius:99px;background:var(--ambre)}
 .oeil{position:absolute;left:0;top:0;border-radius:50%;background:var(--ambre);will-change:transform}
 .bouche{position:absolute;overflow:visible;opacity:0}
 .bouche path{fill:var(--ambre);stroke:var(--ambre);stroke-linejoin:round;stroke-linecap:round}
@@ -32,39 +29,48 @@ body.nuit{--texte:#8a6a4a;--second:#6f5a45;--ambre:#a8794c}
 .reveille #micro{visibility:hidden}
 #avis{position:fixed;left:24px;bottom:16px;height:56px;right:96px;display:flex;align-items:center;font-size:max(15px,calc(var(--u)*2.3));color:var(--second)}
 .reveille #avis{visibility:hidden}
-</style></head><body>
+.clair:not(.nuit):not(.reveille):not(.endormi) #micro,.clair:not(.nuit):not(.reveille):not(.endormi) #avis{color:#3d2f20}.endormi #micro{visibility:hidden}
+</style></head><body class="endormi">
 <div id="scene">
-  <div id="horloge">
-    <div id="heure"><span id="h">00</span><div id="points"><i></i><i></i></div><span id="m">00</span></div>
-    <div id="date"></div><div id="minuteur"></div>
-  </div>
-  <div id="petite"></div><div id="paroles" aria-live="polite"></div>
+  <div class="centre"><i></i><i></i></div>
+    <div id="petite"></div><div id="paroles" aria-live="polite"></div>
 </div>
 <div id="avis"></div>
 <button id="micro" aria-label="Couper le micro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/><path class="barre" d="M3 3l18 18"/></svg></button>
-<script src="/visi.js"></script><script src="/visage.js"></script><script src="/avatar.js"></script>
+<script src="/cadrans.js"></script><script src="/demarrage.js"></script><script src="/visi.js"></script><script src="/visage.js"></script><script src="/avatar.js"></script>
 <script>
 const $ = i => document.getElementById(i), B = document.body.classList, deux = n => String(n).padStart(2, "0");
 const poster = (u, d = {}) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
 const mettre = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 let vue = { etat: "veille", minuteurs: [], nuit: ["22:30", "07:00"], micro: true, maison: true }, relie = false;
-let avatar, depart;
+let avatar, depart, cadran, nomCadran, fini = false, reveil = null;
+const souvenir = { lire: () => { try { return sessionStorage.eveille; } catch { return "1"; } }, noter: () => { try { sessionStorage.eveille = "1"; } catch {} } };
+if (souvenir.lire()) { fini = true; B.remove("endormi"); } else { reveil = dormir($("scene")); setTimeout(eveiller, 90000); }
+function eveiller() { if (!reveil) return; const r = reveil; reveil = null; souvenir.noter(); r.reveiller(cadran).then(() => { fini = true; poserCadran(); avis(); }); }
+let etatVu = "veille";
+/* Change de cadran sans recharger la page. */
+function poserCadran() {
+  if (cadran && nomCadran === vue.cadran) { cadran.marche(vue.etat === "veille" && fini); return; }
+  if (cadran) cadran.retirer();
+  nomCadran = vue.cadran; cadran = creerCadran($("scene"), nomCadran); cadran.marche(fini && vue.etat === "veille");
+  $("scene").classList.toggle("sans-points", !cadran.points); B.toggle("clair", ["fin", "pixel"].includes(nomCadran)); battreUneFois();
+}
 
 function reste(s) { s = Math.max(0, Math.ceil(s)); const h = s / 3600 | 0; return (h ? h + ":" + deux(s % 3600 / 60 | 0) : s / 60 | 0) + ":" + deux(s % 60); }
-function battre() {
+function battreUneFois() {
   const d = new Date(), t = deux(d.getHours()) + ":" + deux(d.getMinutes()), [a, b] = vue.nuit;
-  mettre($("h"), deux(d.getHours())); mettre($("m"), deux(d.getMinutes())); mettre($("petite"), t);
-  mettre($("date"), d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
-  mettre($("minuteur"), vue.minuteurs.map(f => reste(f - d / 1000)).join("   "));
+  mettre($("petite"), t);
+  if (cadran) cadran.battre(d, vue.minuteurs.map(f => reste(f - d / 1000)).join("   "));
   B.toggle("nuit", vue.etat === "veille" && (a < b ? t >= a && t < b : a !== b && (t >= a || t < b)));
-  setTimeout(battre, 1000 - Date.now() % 1000 + 5);
 }
+function battre() { battreUneFois(); setTimeout(battre, 1000 - Date.now() % 1000 + 5); }
 function afficher(v) {
   // Nouvelle version installée ou avatar changé : l'écran se recharge.
   const cle = v.version + JSON.stringify(v.avatar);
-  if (!avatar) { depart = cle; avatar = creerAvatar($("scene"), [...$("points").children], v.avatar); }
+  if (!avatar) { depart = cle; vue = v; poserCadran(); avatar = creerAvatar($("scene"), cadran.points || [...document.querySelectorAll(".centre i")], v.avatar); }
   else if (cle !== depart) return location.reload();
-  const change = v.etat !== vue.etat; vue = v;
+  const memeCadran = v.cadran === nomCadran;
+  const change = v.etat !== etatVu; etatVu = v.etat; vue = v;
   B.toggle("reveille", v.etat !== "veille"); B.toggle("muet", v.muet);
   $("micro").setAttribute("aria-label", v.muet ? "Rallumer le micro" : "Couper le micro");
   if (change) avatar.etat(v.etat, v.humeur);
@@ -73,10 +79,12 @@ function afficher(v) {
     mettre($("paroles"), v.texte || (v.etat === "ecoute" ? "Je t'écoute" : ""));
     $("paroles").className = (v.texte.length > 70 ? "long " : "") + (v.etat === "parole" ? "" : "entendu");
   }
+  poserCadran(); if (!memeCadran && v.avatar.avatar === "simple") return location.reload();
+  if (v.pret) document.fonts.ready.then(eveiller);
   avis();
 }
 function avis() {
-  mettre($("avis"), !relie ? "Gustavo se prépare" : vue.muet ? "Micro coupé" : !vue.micro ? "Branche un micro USB" : !vue.maison ? "Pour relier la maison, ouvre gustavo.local sur ton téléphone" : "");
+  mettre($("avis"), !relie || !vue.pret ? (reveil ? "" : "Gustav0 se prépare") : vue.muet ? "Micro coupé" : !vue.micro ? "Branche un micro USB" : !vue.maison ? "Pour relier la maison, ouvre gustavo.local sur ton téléphone" : "");
 }
 const flux = new EventSource("/flux");
 flux.onmessage = e => { relie = true; afficher(JSON.parse(e.data)); };
