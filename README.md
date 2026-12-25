@@ -20,3 +20,5 @@ Avatar : Visi, de joshkim456 (MIT), inclus. Logiciels tiers téléchargés à l'
 `tests/test_maj.py` : mises à jour de bout en bout avec un faux GitHub.
 
 Régie : `http://gustavo.local/regie/rouge?cle=…` (aussi `vert`, `eteint`, `pause`, `fin`). La clé est dans la page web, onglet Régie.
+
+Claude et Gemini : `appli/grandes.py` lance les programmes officiels (Claude Code, Antigravity) avec l'abonnement de la personne, dans `/var/lib/gustavo/ia`. Même logique que `renfort.py`, dans babymort/xiii-os : corriger les deux. `tests/test_grandes.py` : essais avec de faux programmes.

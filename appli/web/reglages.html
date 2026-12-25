@@ -84,6 +84,8 @@ summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weig
 
 <div id="v-gustave" hidden><div class="tete"><h1>Gustave</h1><p>L'IA d'OS XIII, sur tes ordinateurs. Gustav0 lui passe ce qu'il ne sait pas faire seul.</p></div><div class="grille">
 <section><h2>Ordinateurs reliés</h2><p id="pcsdit" role="status"></p><ul id="pcs" class="lignes"></ul></section>
+<section><h2>Claude et Gemini</h2><p>Avec ton abonnement, même quand aucun PC n'est allumé. « Gustav0, demande à Claude pourquoi le ciel est bleu ». Seule la question part.</p><div id="ias" role="status"></div><p id="iarefus" class="erreur suite" role="alert"></p>
+<label class="choix haut" id="iaseuldit" hidden>Leur demander aussi quand Gustav0 ne sait pas et qu'aucun PC ne répond<input id="ia_seul" type="checkbox" role="switch"></label></section>
 <section><h2>Relier un ordinateur</h2><p>Sur le PC : Paramètres, GUSTAVE, Accès à distance, puis « Relier Gustav0 ». Recopie le code affiché.</p><form id="fpc"><label for="pcadresse">Ordinateur</label><select id="pcadresse"></select>
 <div id="amain" hidden><label for="pcmain">Son adresse sur le réseau</label><input id="pcmain" autocomplete="off" placeholder="192.168.1.20"></div><label for="pccode">Code</label><input id="pccode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD 2345" required><p id="pcrefus" class="erreur suite" role="alert"></p><button class="fort suite">Relier</button></form></section></div></div>
 
@@ -124,7 +126,7 @@ function aller() {
   for (const x of VUES) $("v-" + x).hidden = x !== v;
   document.querySelectorAll("#menu a").forEach(a => { const ici = a.hash === "#" + v; if (ici) { a.setAttribute("aria-current", "page"); if (change) $("menu").scrollTo({ left: v === "accueil" ? 0 : a.offsetLeft - 80 }); } else a.removeAttribute("aria-current"); });
   document.title = (v === "accueil" ? "" : document.querySelector(`#menu a[href="#${v}"]`).textContent + ", ") + "Gustav0"; if (change) scrollTo(0, 0);
-  visage(); if (v === "voix") ecouterNiveau(); if (v === "accueil") accueil(); if (v === "ecran") battre(); if (v === "maison") appareils(); if (v === "gustave") { pcs(); chercherPcs(); } if (v === "reveil") { reveils(); lumieres(); } if (v === "routines") routines(); if (v === "listes") relire(); if (v === "regie") regie();
+  visage(); if (v === "voix") ecouterNiveau(); if (v === "accueil") accueil(); if (v === "ecran") battre(); if (v === "maison") appareils(); if (v === "gustave") { pcs(); chercherPcs(); ias().catch(() => {}); } if (v === "reveil") { reveils(); lumieres(); } if (v === "routines") routines(); if (v === "listes") relire(); if (v === "regie") regie();
 }
 addEventListener("hashchange", aller);
 
@@ -237,6 +239,25 @@ $("fpc").onsubmit = async e => {
   e.preventDefault(); $("pcrefus").textContent = ""; const v = $("pcadresse").value, [adresse, port] = v === "main" ? [$("pcmain").value] : v.split(" "), b = e.target.querySelector("button"); b.disabled = true;
   const r = await api("/api/pcs", { adresse, port: +port || 0, code: $("pccode").value }).catch(() => ({ erreur: "Gustav0 ne répond pas" })); b.disabled = false; if (r.erreur) return $("pcrefus").textContent = r.erreur; $("pccode").value = ""; pcs(); chercherPcs();
 };
+
+/* --- Claude et Gemini, sur Gustav0 : la connexion se fait sur la page du service, le code affiché revient ici --- */
+let iaTour = 0;
+async function ias(r) {
+  if (!$("ias").children.length) $("ias").replaceChildren(H("p", { className: "suite", textContent: "Vérification des comptes." }));
+  r ||= await api("/api/ias"); if (!r.ias) return; const faire = (d, b) => async () => { if (b) b.disabled = true; $("iarefus").textContent = ""; const x = await api("/api/ias", d).catch(() => ({ erreur: "Gustav0 ne répond pas" })); if (x.erreur) { $("iarefus").textContent = x.erreur; if (b) b.disabled = false; } else ias(x); };
+  const bouton = (t, d, fort) => { const b = H("button", { type: "button", className: fort ? "fort" : "", textContent: t }); b.onclick = faire(d, b); return b; };
+  $("ias").replaceChildren(H("ul", { className: "lignes" }, ...r.ias.map(x => {
+    const c = x.connexion, k = { ia: x.ia }, va = c && ["ouvre", "attend", "verifie"].includes(c.etat);
+    const dit = x.installation ? `Installation de ${x.programme}. Quelques minutes, tu peux fermer cette page.` : x.erreur || (c && c.etat !== "fini" ? { ouvre: "Préparation de la page de connexion", attend: "Identifie-toi, puis recopie le code affiché", verifie: "Vérification", rate: c.dit }[c.etat] : r.impossible || (!x.installe ? `Il faut d'abord ${x.programme}, le programme officiel` : x.dit));
+    return H("li", {}, H("span", {}, x.nom, H("small", { textContent: dit })), x.installation || r.impossible ? "" : !x.installe ? bouton(x.erreur ? "Réessayer" : "Installer", { ...k, faire: "installer" }, true) : va ? bouton("Annuler", { ...k, faire: "fini" }) : !x.connecte && c?.etat !== "fini" ? bouton(c ? "Recommencer" : "Se connecter", { ...k, faire: "connecter" }, true) : x.relie ? bouton("Retirer", { ...k, faire: "retirer" }) : bouton("Utiliser", { ...k, faire: "relier" }, true));
+  })), ...r.ias.filter(x => x.connexion?.etat === "attend").map(x => {
+    const i = H("input", { id: "iacode", autocomplete: "off", autocapitalize: "off", spellcheck: false, required: true }), f = H("form", { className: "suite" }, H("a", { style: "color:var(--accent)", href: x.connexion.url, target: "_blank", rel: "noopener noreferrer", textContent: `Ouvrir la page de ${x.nom}` }), H("label", { htmlFor: "iacode", className: "suite", textContent: "Code affiché par cette page" }), i, H("button", { className: "fort suite", textContent: "Valider" }));
+    f.onsubmit = e => { e.preventDefault(); faire({ ia: x.ia, faire: "code", valeur: i.value }, f.querySelector("button"))(); }; return f;
+  }));
+  $("iaseuldit").hidden = !r.ias.some(x => x.relie && x.connecte); $("ia_seul").checked = r.seul; for (const x of r.ias) if (x.connexion?.etat === "fini") api("/api/ias", { ia: x.ia, faire: "fini" }).then(ias);
+  clearTimeout(iaTour); const attend = r.ias.some(x => x.connexion?.etat === "attend"); if (r.ias.some(x => x.installation || ["ouvre", "verifie"].includes(x.connexion?.etat))) iaTour = setTimeout(() => { if (!$("v-gustave").hidden) ias().catch(() => {}); }, 2000); else if (attend) $("iacode").focus();
+}
+$("ia_seul").onchange = e => api("/api/ias", { faire: "seul", valeur: e.target.checked });
 
 /* --- réveil --- */
 async function garder() { const r = await api("/api/reveil", { reveils: R.reveils }); if (r.ok) R.reveils = r.reveils; reveils(); etat(); }

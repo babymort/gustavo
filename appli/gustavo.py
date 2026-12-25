@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cerveau
 import commandes
+import grandes
 from maison import Injoignable, Maison
 
 ICI = os.path.dirname(os.path.realpath(__file__))
@@ -59,7 +60,7 @@ class Config(dict):
                   mdp_sel="", mdp="", maison_choix=[], reveils=[], reveil_lumiere="", retour=60,
                   cadran_nuit="", teinte="ambre", blocs=["date", "minuteur", "reveil"], pages=list(PAGES),
                   routines=[dict(id="nuit", nom="Bonne nuit", ordres=["éteins toutes les lumières"], reponse="Bonne nuit.")],
-                  courses=[], notes=[], regie_cle="", pcs=[])
+                  courses=[], notes=[], regie_cle="", pcs=[], ias=[], ia_seul=True)
 
     def __init__(self, fichier):
         super().__init__(copy.deepcopy(self.DEFAUT))
@@ -131,6 +132,7 @@ class Gustavo:
     def __init__(self, config, maison, oreille=None, bouche=None, micro=None):
         self.c, self.maison, self.oreille, self.bouche, self.micro = config, maison, oreille, bouche, micro
         self.cerveau, self.en_voix = cerveau.Cerveau(config), False
+        self.grandes = grandes.Grandes(config, os.path.join(os.path.dirname(os.path.abspath(config.f)), "ia"))
         self.abonnes, self.verrou = set(), threading.Lock()
         self.minuteurs = []                                 # [dict(id, fin, duree, nom)], le plus proche d'abord
         self.sonnerie = None                                # réveil en train de sonner
@@ -198,6 +200,10 @@ class Gustavo:
         « son » : la phrase enregistrée. Si rien n'est compris, un PC l'écoute mieux, et Gustav0 réessaie avant de poser la question."""
         premier = entendu = None
         self.compris = True
+        textes = [x() if callable(x) else x for x in textes[:1]] + list(textes[1:])
+        r = self.demande_explicite(textes[0] if textes else "", son)
+        if r is not None:
+            return r
         for x in textes:
             t = x() if callable(x) else x
             compris, r = self.comprendre(t, maintenant)
@@ -219,12 +225,44 @@ class Gustavo:
             self.compris = True
             self.noter(entendu, r, True)
             return r
+        if self.c["ia_seul"] and self.c["ias"] and len(commandes.nettoyer(entendu or "").split()) > 2:
+            r = self.demander_a_une_ia(entendu)             # aucun PC : Claude ou Gemini, si la personne l'a permis
+            if r is not None:
+                self.noter(entendu, r, True)
+                return r
         self.compris = False
         if self.c["pcs"] and len(commandes.nettoyer(entendu or "").split()) > 1:
             premier = "Je ne sais pas faire ça seul, et aucun ordinateur avec Gustave ne répond."
         if premier:
             self.noter(entendu, premier, False)
         return premier or ""
+
+    def demande_explicite(self, texte, son):
+        """« Demande à Claude… » : posée d'ici si cette IA y est reliée. Sinon None, et un PC s'en charge peut-être."""
+        x = grandes.demandee(texte)
+        if not x or x[0] not in self.c["ias"]:
+            return None
+        fin = grandes.demandee(self.cerveau.entendre(son)) if son and self.c["pcs"] and not self.annule.is_set() else None
+        ia, q = fin if fin and fin[1] else x                # un PC relié entend mieux les noms propres et les chiffres
+        r = self.demander_a_une_ia(q, ia) if len(q.split()) > 1 else "Que veux-tu demander à %s ?" % grandes.IA[ia][0]
+        self.noter(texte, r, True)
+        return r
+
+    def demander_a_une_ia(self, texte, ia=""):
+        """→ phrase à dire. À la voix, chaque phrase est dite dès qu'elle arrive ; la dernière est rendue."""
+        L, voix = [], self.en_voix
+        self.montrer(etat="reflexion", texte=texte)
+        try:
+            for phrase in self.grandes.demander(texte, ia, self.annule.is_set):
+                if voix and L:
+                    self.dire(L.pop())
+                    self.montrer(etat="reflexion", texte=texte)
+                L.append(phrase)
+                if self.annule.is_set():
+                    return ""
+        except grandes.Pas as e:
+            return str(e)
+        return "" if self.annule.is_set() else " ".join(L) or "Je n'ai pas eu de réponse."
 
     def demander_au_pc(self, texte):
         """Ce que ni Gustav0 ni la maison ne savent faire part vers Gustave, sur un PC. → phrase à dire, ou None.
@@ -768,6 +806,8 @@ def fabriquer_serveur(g, port=80, adresse=""):
                 return self.rendre(200, dict(appareil(), vue={k: g.vue[k] for k in ("etat", "texte", "muet", "micro", "pret", "reveil", "minuteurs", "infos", "plateau")}))
             if u.path == "/api/pcs":
                 return self.rendre(200, {"pcs": g.cerveau.vue(frais=True)})
+            if u.path == "/api/ias":
+                return self.rendre(200, g.grandes.vue())
             if u.path == "/api/pcs/chercher":
                 pris = {x["id"] for x in g.c["pcs"]}
                 return self.rendre(200, {"trouves": [x for x in cerveau.chercher() if x["id"] not in pris]})
@@ -926,6 +966,12 @@ def fabriquer_serveur(g, port=80, adresse=""):
                         return self.rendre(200, {"nom": g.cerveau.lier(str(d.get("adresse", "")).strip(), d.get("port"), d.get("code", ""))})
                     except (cerveau.Refus, ValueError, TypeError) as e:
                         return self.rendre(400, {"erreur": str(e) if isinstance(e, cerveau.Refus) else "Cette adresse n'est pas bonne."})
+            elif self.path == "/api/ias":
+                try:
+                    g.grandes.ordonner(str(d.get("faire")), str(d.get("ia") or ""), d.get("valeur"))
+                except ValueError:
+                    return self.rendre(400, {"erreur": "Ce code n'a pas la bonne forme, ou il n'est plus attendu."})
+                return self.rendre(200, g.grandes.vue())
             elif self.path == "/api/maison/delier":
                 g.maison.delier()
                 g.montrer(maison=False)
