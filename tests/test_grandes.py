@@ -5,11 +5,14 @@ import grandes as A, gustavo as G
 from test_cerveau import PC, CODE, monter
 FAUX = '''#!%s
 import sys, json, os, time
-M = os.environ["HOME"]; a = sys.argv[1:]; ici = "agy" if sys.argv[0].endswith("agy") else "claude"; f = M + "/" + ici
+M = os.environ["HOME"]; a = sys.argv[1:]; ici = os.path.basename(sys.argv[0]); f = M + "/" + ici
 mode = open(f + ".mode").read() if os.path.exists(f + ".mode") else "dehors"
 def d(**k): print(json.dumps(k), flush=True)
 if a[:2] == ["auth", "status"]: d(loggedIn=mode != "dehors", authMethod="api_key" if mode == "cle" else "claude.ai", subscriptionType="pro"); sys.exit(mode == "dehors")
 if a == ["login", "--status"]: sys.exit(mode == "dehors")
+if ici == "codex" and a == ["login", "status"]: print("Not logged in" if mode == "dehors" else "Logged in using ChatGPT", file=sys.stderr); sys.exit(mode == "dehors")
+if a == ["login", "--device-auth"]:
+    print("\\nWelcome\\n1. Open this link in your browser\\n   \\x1b[94mhttps://auth.openai.com/codex/device\\x1b[0m\\n\\n2. Enter this one-time code \\x1b[90m(expires in 15 minutes)\\x1b[0m\\n   \\x1b[94mABCD-12345\\x1b[0m\\n\\nContinue only", flush=True); time.sleep(1.5); open(f + ".mode", "w").write("ok"); sys.exit(0)
 if a[:2] == ["auth", "login"] or a == ["login", "--no-browser"]:
     print("Opening browser...\\nIf the browser didn't open, visit:\\n" + ("https://accounts.google.com/o/oauth2?x=1" if ici == "agy" else "https://claude.ai/oauth/authorize?x=1") + "\\nPaste code here if prompted > ", end="", flush=True)
     if input().strip() == "bon#code": open(f + ".mode", "w").write("ok"); print("ok"); sys.exit(0)
@@ -23,6 +26,11 @@ if ici == "claude":
     if mode == "long": time.sleep(30)
     d(type="stream_event", event={"type": "message_start"}); d(type="stream_event", event={"type": "content_block_delta", "delta": {"text": "Je cherche. "}})
     d(type="result", is_error=False, result="Le ciel **diffuse** le bleu. Voir https://exemple.fr/x pour la suite.")
+elif ici == "codex":
+    d(type="turn.started")
+    if mode == "agit": d(type="item.started", item={"type": "command_execution", "command": "ls"}); time.sleep(20)
+    if mode == "limite": d(type="turn.failed", error={"message": "You've hit your usage limit."}); sys.exit(1)
+    d(type="item.completed", item={"type": "agent_message", "text": "Je cherche."}); d(type="item.completed", item={"type": "agent_message", "text": "Réponse de ChatGPT."}); d(type="turn.completed", usage={})
 else:
     if mode == "limite": d(type="result", status="ERROR", error="quota exhausted"); sys.exit(3)
     for x in ("Première phrase. ", "Deuxième phrase. Et", " la fin."): d(type="step_update", step_type="agent_response", text_delta=x); time.sleep(.05)
@@ -31,9 +39,9 @@ else:
 
 def prete(**modes):
     g = monter(); b = g.grandes.maison + "/.local/bin"; os.makedirs(b)
-    for n in ("claude", "agy"): open(b + "/" + n, "w").write(FAUX); os.chmod(b + "/" + n, 0o755)
+    for n in ("claude", "agy", "codex"): open(b + "/" + n, "w").write(FAUX); os.chmod(b + "/" + n, 0o755)
     for n, m in modes.items(): open(g.grandes.maison + "/%s.mode" % n, "w").write(m)
-    g.c.enregistrer(ias=[k for k, n in (("claude", "claude"), ("gemini", "agy")) if n in modes]); return g
+    g.c.enregistrer(ias=[k for k, n in (("claude", "claude"), ("gemini", "agy"), ("chatgpt", "codex")) if n in modes]); return g
 def vu(g, n): return json.load(open(g.grandes.maison + "/%s.vu" % n))
 def attendre(f, n=10):
     t = time.time()
@@ -77,6 +85,12 @@ class Grandes(unittest.TestCase):
             with self.assertRaises(ValueError): g.grandes.ordonner("code", k, "x; rm")
             g.grandes.ordonner("code", k, "faux"); self.assertTrue(attendre(lambda: c.etat == "rate")); self.assertEqual(g.c["ias"], [])
             g.grandes.ordonner("connecter", k); c = g.grandes.cours[k]; attendre(lambda: c.etat == "attend"); g.grandes.ordonner("code", k, "bon#code"); self.assertTrue(attendre(lambda: c.etat == "fini"), c.dit); self.assertEqual(g.c["ias"], [k]); self.assertTrue(next(x for x in g.grandes.vue()["ias"] if x["ia"] == k)["relie"])
+
+    def test_chatgpt(self):
+        for t in ("demande à chat gpt une idée de titre", "Demande à ChatGPT une idée de titre", "demande à gpt une idée de titre"): self.assertEqual(A.demandee(t), ("chatgpt", "une idée de titre"), t)
+        g = prete(codex="ok"); self.assertEqual(g.repondre("demande à chat gpt une idée de titre"), "Réponse de ChatGPT."); a, q, env, reste = vu(g, "codex"); self.assertTrue(q.endswith("une idée de titre")); self.assertEqual(a[a.index("shell_tool") - 1], "--disable"); self.assertIn("read-only", a)
+        t = time.time(); self.assertIn("voulu agir", prete(codex="agit").repondre("demande à gpt une chose")); self.assertLess(time.time() - t, 5); self.assertIn("limite", prete(codex="limite").repondre("demande à gpt une chose"))
+        g = prete(); g.grandes.ordonner("connecter", "chatgpt"); c = g.grandes.cours["chatgpt"]; self.assertTrue(attendre(lambda: c.etat == "attend")); self.assertEqual((c.url, c.montre), ("https://auth.openai.com/codex/device", "ABCD-12345")); self.assertFalse(c.code("quoi-que-ce-soit")); self.assertTrue(attendre(lambda: c.etat == "fini"), c.dit); self.assertEqual(g.c["ias"], ["chatgpt"])
 
     def test_page(self):
         g = prete(claude="ok"); s = G.fabriquer_serveur(g, 0, "127.0.0.1"); threading.Thread(target=s.serve_forever, daemon=True).start(); u = "http://localhost:%d" % s.server_port; o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())

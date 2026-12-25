@@ -1,6 +1,6 @@
-"""Claude et Gemini sur Gustav0, avec l'abonnement de la personne, sans PC allumé.
+"""Claude, Gemini et ChatGPT sur Gustav0, avec l'abonnement de la personne, sans PC allumé.
 
-On lance le programme officiel de chaque service (Claude Code, Antigravity), tel quel, avec un dossier vide et sans aucun
+On lance le programme officiel de chaque service (Claude Code, Antigravity, Codex), tel quel, avec un dossier vide et sans aucun
 outil de la maison : il reçoit une question et rend une réponse. Aucun mot de passe ne passe ici ; la connexion se fait sur
 la page du service. Une clé payante ou un dépassement facturé arrête l'échange. Même logique que renfort.py, dans OS XIII."""
 import json
@@ -14,15 +14,18 @@ import tempfile
 import threading
 import time
 
-IA = {"claude": ("Claude", "claude", "Claude Code"), "gemini": ("Gemini", "agy", "Antigravity")}
-POSE = {"claude": ("https://claude.ai/install.sh", []), "gemini": ("https://antigravity.google/cli/install.sh", ["--skip-aliases", "--skip-path"])}
+IA = {"claude": ("Claude", "claude", "Claude Code"), "gemini": ("Gemini", "agy", "Antigravity"), "chatgpt": ("ChatGPT", "codex", "Codex")}
+POSE = {"claude": ("https://claude.ai/install.sh", []), "gemini": ("https://antigravity.google/cli/install.sh", ["--skip-aliases", "--skip-path"]), "chatgpt": ("https://chatgpt.com/codex/install.sh", [])}
+# Codex sait agir sur un ordinateur : tout est retiré, il ne lui reste que la recherche web.
+SANS = ("shell_tool", "unified_exec", "apps", "plugins", "hooks", "view_image", "computer_use", "browser_use", "browser_use_external", "in_app_browser", "image_generation", "goals")
+INTERDIT = ("command_execution", "file_change", "mcp_tool_call", "collab_tool_call")
 PLAFOND, SILENCE, SUITE = 40, 90, 300                       # questions par jour ; secondes sans un mot ; secondes où une question prolonge la précédente
 CONSIGNES = ("Tu réponds à une question posée à voix haute à Gustav0, un petit appareil de bureau. Réponds en français, en tutoyant, en une à trois phrases courtes, "
              "comme à l'oral : ni liste, ni titre, ni adresse web, ni code. Écris les nombres comme ils se disent. Si un fait a pu changer, vérifie-le sur le web. "
              "Si tu n'es pas sûr, dis-le. N'écris aucun fichier et ne lance aucune commande.")
-PAGE = re.compile(r"https://(?:claude\.ai|claude\.com|platform\.claude\.com|accounts\.google\.com|antigravity\.google|auth\.antigravity\.google)/[^\s\x1b\x07\"'<>]+")
+PAGE = re.compile(r"https://(?:claude\.ai|claude\.com|platform\.claude\.com|accounts\.google\.com|auth\.openai\.com|antigravity\.google|auth\.antigravity\.google)/[^\s\x1b\x07\"'<>]+")
 # L'écoute du Pi écrit ces noms comme elle les entend.
-_NOM = r"(?P<ia>claude|clode|claud|cloud|glaude|gemini|jemini|gemenie|jiminy|j ai mini)"
+_NOM = r"(?P<ia>claude|clode|claud|cloud|glaude|gemini|jemini|gemenie|jiminy|j ai mini|(?:chat |tchat |chatte )?(?:gpt|g p t|j ai pete)|chatgpt)"
 DEMANDE = re.compile(r"(?:est ce que )?(?:tu peux |peux tu )?(?:demande[rsz]?|pose[rsz]?(?: la question)?|interroge[rsz]?)(?: donc)? (?:a |au pres de |aupres de )?" + _NOM + r"\b ?(?P<q>.*)")
 AVEC = re.compile(r"(?:avec|via|par) " + _NOM + r"\b ?(?P<q>.*)")
 
@@ -44,7 +47,7 @@ def demandee(texte):
     m = DEMANDE.fullmatch(s) or AVEC.fullmatch(s)
     if not m:
         return None
-    ia = "gemini" if m["ia"][0] == "j" or m["ia"].startswith("gem") else "claude"
+    ia = "chatgpt" if re.search(r"gpt|g p t|pete", m["ia"]) else "gemini" if m["ia"][0] == "j" or m["ia"].startswith("gem") else "claude"
     n = len(m["q"].split())
     if not n:
         return ia, ""
@@ -62,9 +65,9 @@ class Connexion:
     """La connexion officielle : le programme donne l'adresse de sa page, la personne s'y identifie sur son téléphone, puis recopie le code affiché."""
 
     def __init__(self, g, k):
-        self.g, self.k, self.url, self.etat, self.dit, self.texte = g, k, "", "ouvre", "", ""
+        self.g, self.k, self.url, self.etat, self.dit, self.texte, self.montre = g, k, "", "ouvre", "", "", ""
         p = g.programme(k)
-        self.p = subprocess.Popen([p, "auth", "login", "--claudeai"] if k == "claude" else [p, "login", "--no-browser"],
+        self.p = subprocess.Popen(dict(claude=[p, "auth", "login", "--claudeai"], gemini=[p, "login", "--no-browser"], chatgpt=[p, "login", "--device-auth"])[k],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, cwd=g.maison, env=g.env())
         threading.Thread(target=self.lire, daemon=True).start()
 
@@ -73,9 +76,13 @@ class Connexion:
             b = os.read(self.p.stdout.fileno(), 4096)
             if not b:
                 break
-            self.texte = (self.texte + b.decode("utf-8", "replace"))[-20000:]
+            self.texte = (self.texte + re.sub(r"\x1b\[[0-9;]*m", "", b.decode("utf-8", "replace")))[-20000:]
             m = PAGE.search(self.texte)
+            n = re.search(r"one-time code.*\n\s*([A-Z0-9]{3,8}-[A-Z0-9]{3,8})\s", self.texte) if self.k == "chatgpt" else None
+            if self.k == "chatgpt" and not n:
+                continue
             if m and self.texte[m.end():] and self.etat == "ouvre":
+                self.montre = n.group(1) if n else ""       # ChatGPT, à l'inverse : le code vient d'ici et se tape sur sa page
                 self.url, self.etat = m.group(0), "attend"
         try:
             self.p.wait(30)
@@ -92,7 +99,7 @@ class Connexion:
 
     def code(self, c):
         c = str(c).strip()
-        if self.etat != "attend" or not re.fullmatch(r"[\w.~#/+=:?&%-]{4,2000}", c):
+        if self.montre or self.etat != "attend" or not re.fullmatch(r"[\w.~#/+=:?&%-]{4,2000}", c):
             return False
         self.etat = "verifie"
         try:
@@ -154,10 +161,15 @@ class Grandes:
         if not p:
             return False, "Pas encore installé"
         try:
-            r = subprocess.run([p, "auth", "status"] if k == "claude" else [p, "login", "--status"], env=self.env(), cwd=self.maison,
+            r = subprocess.run(dict(claude=[p, "auth", "status"], gemini=[p, "login", "--status"], chatgpt=[p, "login", "status"])[k], env=self.env(), cwd=self.maison,
                                capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.TimeoutExpired):
             return False, IA[k][2] + " ne répond pas"
+        if k == "chatgpt":
+            t = r.stdout + r.stderr
+            if "API key" in t:
+                return False, "Codex utilise une clé payante, pas ton compte ChatGPT"
+            return (True, "Compte ChatGPT connecté") if r.returncode == 0 and "ChatGPT" in t else (False, "Pas encore connecté")
         if k == "gemini":
             return r.returncode == 0, "Compte Google connecté" if r.returncode == 0 else "Pas encore connecté"
         try:
@@ -188,7 +200,7 @@ class Grandes:
             if p and x is None and (not t or time.monotonic() - t[0] > 60):
                 t = self.comptes[k] = (time.monotonic(),) + self.compte(k)
             R.append(dict(ia=k, nom=nom, programme=prog, installe=bool(p), installation=x == "pose", connecte=bool(p and t and t[1]), dit=t[2] if p and t else "",
-                          relie=k in self.c["ias"], erreur=x[1] if isinstance(x, tuple) else "", connexion=c and dict(etat=c.etat, url=c.url, dit=c.dit)))
+                          relie=k in self.c["ias"], erreur=x[1] if isinstance(x, tuple) else "", connexion=c and dict(etat=c.etat, url=c.url, dit=c.dit, code=c.montre)))
         return dict(ias=R, seul=self.c["ia_seul"], impossible=self.possible())
 
     def ordonner(self, faire, k, valeur=None):
@@ -229,7 +241,7 @@ class Grandes:
         raison = ""
         for k in ordre:
             if self.repos.get(k, 0) > time.time():
-                raison = "%s a atteint la limite de ton abonnement. Réessaie plus tard." % IA[k][0]
+                raison = "%s a atteint la limite de ton compte. Réessaie plus tard." % IA[k][0]
                 continue
             avant, q = self.fil, texte
             if avant[0] == k and time.time() - avant[3] < SUITE:
@@ -253,6 +265,10 @@ class Grandes:
         if k == "claude":
             c = [p, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--model", "sonnet", "--system-prompt", CONSIGNES, "--tools", "WebSearch",
                  "--allowedTools", "WebSearch", "--permission-mode", "dontAsk", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"]
+        elif k == "chatgpt":
+            c = [p, "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--no-read-memories", "--no-subagents", "-s", "read-only",
+                 "--web-search", "live"] + [x for f in SANS for x in ("--disable", f)] + ["-"]
+            q = CONSIGNES + "\n\n" + q
         else:
             s = dict(useG1Credits=False, toolPermission="strict", allowNonWorkspaceAccess=False,
                      permissions=dict(deny=["command(*)", "read_file(*)", "write_file(*)", "execute_url(*)", "mcp(*)"]))
@@ -304,6 +320,16 @@ class Grandes:
                         texte += (e.get("delta") or {}).get("text") or ""
                     elif t == "result":
                         fin = m
+                elif k == "chatgpt":
+                    i = m.get("item") or {}
+                    if i.get("type") in INTERDIT:
+                        raise Pas("ChatGPT a voulu agir au lieu de répondre. J'ai arrêté l'échange.")
+                    if i.get("type") == "agent_message" and i.get("text"):
+                        texte = i["text"]
+                    elif t == "turn.completed":
+                        fin = dict(result=texte)
+                    elif t in ("turn.failed", "error"):
+                        fin = dict(is_error=True, result=(m.get("error") or {}).get("message") or m.get("message"))
                 else:
                     x = m["step_update"] if isinstance(m.get("step_update"), dict) else m
                     if t == "step_update" and x.get("step_type") == "agent_response":
@@ -317,7 +343,7 @@ class Grandes:
             if stop():
                 return
             erreur = not fin or fin.get("is_error") or fin.get("error") or fin.get("status") not in (None, "SUCCESS")
-            r = str((fin or {}).get("result" if k == "claude" else "response") or "").strip()
+            r = str((fin or {}).get("response" if k == "gemini" else "result") or "").strip()
             if not erreur and (r or texte):
                 r = r or texte
                 reste = oral(r[dit:] if r.startswith(texte[:dit]) else "" if dit else r)
